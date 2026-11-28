@@ -999,6 +999,30 @@ Frame* ee_exception(Frame* frame, u32 cause)
 	return frame;
 }
 
+// ---- Luồng rỗi ----
+
+// Chép những gì mã phía IOP mới ghi vào nhật ký của nó sang nhật ký chung
+static void relayIopLog(void)
+{
+	static u32 read;
+	volatile u32* header = (volatile u32*)EE_IOP_LOG;
+	if(header[0] != IOP_LOG_MAGIC) return;
+	u32 written = header[1];
+	if(written - read > IOP_LOG_SIZE) read = written - IOP_LOG_SIZE;
+	char text[2] = {0, 0};
+	for(; read != written; read++)
+	{
+		text[0] = (char)REG8(EE_IOP_LOG + 8 + read % IOP_LOG_SIZE);
+		bootPrint(text);
+	}
+}
+
+// Chạy khi không còn luồng nào sẵn sàng
+static void idleMain(void)
+{
+	for(;;) relayIopLog();
+}
+
 // ---- Khởi động ----
 
 // Đặt ở mỗi vectơ ngoại lệ một đoạn nhảy tới ee_exc_entry
@@ -1035,7 +1059,7 @@ void ee_kernel_start(void)
 	// Luồng rỗi (id 0): chạy khi không còn luồng nào sẵn sàng
 	Thread* idle = &g_threads[0];
 	idle->used = 1;
-	idle->func = (u32)ee_idle_loop;
+	idle->func = (u32)idleMain;
 	idle->stack = (u32)g_idleStack;
 	idle->stackSize = sizeof(g_idleStack);
 	idle->initPriority = IDLE_PRIORITY;

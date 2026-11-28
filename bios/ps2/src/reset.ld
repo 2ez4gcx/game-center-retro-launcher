@@ -9,9 +9,13 @@ SECTIONS
 
 	. = 0x80010000;
 	.data : AT(_data_rom) { _data_start = .; *(.data .data.*) *(.sdata .sdata.*) . = ALIGN(16); _data_end = .; }
-	.bss (NOLOAD) : { _bss_start = .; *(.bss .bss.*) *(.sbss .sbss.*) *(COMMON) . = ALIGN(16); _bss_end = .; }
+	.bss (NOLOAD) : { _bss_start = .; *(EXCLUDE_FILE(*iop_*) .bss .bss.* .sbss .sbss.* COMMON) . = ALIGN(16); _bss_end = .; }
 	. += 0x8000;
 	_ee_kernel_stack_top = .;
+
+	/* Biến của mã phía IOP: nằm trong RAM của IOP (bộ nhớ riêng, 2 MB), không cần xóa về 0 lúc khởi động */
+	. = 0x80100000;
+	.iopbss (NOLOAD) : { *iop_*(.bss .bss.* .sbss .sbss.* COMMON) }
 
 	/DISCARD/ : { *(.eh_frame) *(.eh_frame_hdr) *(.reginfo) *(.MIPS.abiflags) *(.comment) *(.pdr) *(.gnu.attributes) *(.mdebug*) }
 }

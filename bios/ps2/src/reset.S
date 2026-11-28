@@ -26,6 +26,11 @@ ee_reset:
 	nop
 
 iop_reset:
-	# Phần IOP chưa viết: đứng yên tại chỗ
+	lui	$sp, 0x801f            # ngăn xếp ở gần cuối 2 MB RAM của IOP
+	ori	$sp, $sp, 0xff00
+	lui	$t9, %hi(iop_boot)
+	addiu	$t9, $t9, %lo(iop_boot)
+	jalr	$t9
+	nop
 1:	b	1b
 	nop

@@ -19,7 +19,8 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
 | Kernel EE: SIF, hẹn giờ (alarm), ExecPS2 / LoadExecPS2, TLB | chưa viết |
 | Trình nạp game (EELOAD) | chưa viết |
-| Kernel IOP và các module trong ROM | chưa viết |
+| Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
+| Phía IOP: nhận lệnh SIF, khởi động lại bằng IOPRP của game, module trong ROM | chưa viết |
 
 ## Dựng
 

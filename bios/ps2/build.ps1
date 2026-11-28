@@ -16,11 +16,13 @@ $src = Join-Path $PSScriptRoot 'src'
 $obj = Join-Path $Out 'obj'
 New-Item -ItemType Directory -Force $obj | Out-Null
 
-$flags = @('-target', 'mipsel-freestanding-none', '-mcpu=mips2', '-mno-abicalls', '-fno-pic', '-mno-gpopt', '-msoft-float',
+$flags = @('-target', 'mipsel-freestanding-none', '-mno-abicalls', '-fno-pic', '-mno-gpopt', '-msoft-float',
     '-ffreestanding', '-fno-builtin', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-nostdlib', '-nostdinc', '-Os', '-Wall', '-Werror', "-I$src")
 
 function Invoke-Tool([string]$tool, [string[]]$toolArgs) {
-    & $Zig $tool @toolArgs
+    # Cảnh báo của công cụ ra stderr không được làm script dừng; chỉ mã thoát mới quyết định
+    $ErrorActionPreference = 'Continue'
+    & $Zig $tool @toolArgs 2>&1 | ForEach-Object { Write-Host "$_" }
     if ($LASTEXITCODE -ne 0) { throw "zig $tool lỗi (mã $LASTEXITCODE)" }
 }
 
@@ -28,7 +30,9 @@ function Invoke-Tool([string]$tool, [string[]]$toolArgs) {
 function Build-Image([string]$name, [string[]]$sources, [string]$script) {
     $objects = foreach ($source in $sources) {
         $o = Join-Path $obj ([IO.Path]::GetFileName($source) + '.o')
-        Invoke-Tool 'cc' ($flags + @('-c', (Join-Path $src $source), '-o', $o))
+        # Mã phía IOP (R3000) chỉ được dùng lệnh MIPS I
+        $cpu = if ($source -like 'iop_*') { '-mcpu=mips1' } else { '-mcpu=mips2' }
+        Invoke-Tool 'cc' ($flags + $cpu + @('-c', (Join-Path $src $source), '-o', $o))
         $o
     }
     $elf = Join-Path $obj "$name.elf"
@@ -41,7 +45,7 @@ function Build-Image([string]$name, [string[]]$sources, [string]$script) {
 # Các file trong ROM, theo thứ tự. RESET phải đứng đầu (CPU bắt đầu chạy từ byte đầu của ROM);
 # ROMDIR là bảng thư mục, được điền sau khi biết đủ danh sách.
 $files = [System.Collections.Generic.List[object]]::new()
-$files.Add(@{ Name = 'RESET'; Data = (Build-Image 'reset' @('reset.S', 'ee_vectors.S', 'ee_kernel.c', 'ee_log.c', 'ee_lib.c', 'ee_selftest.c') 'reset.ld') })
+$files.Add(@{ Name = 'RESET'; Data = (Build-Image 'reset' @('reset.S', 'ee_vectors.S', 'ee_kernel.c', 'ee_log.c', 'ee_lib.c', 'ee_selftest.c', 'iop_boot.c') 'reset.ld') })
 $files.Add(@{ Name = 'ROMDIR'; Data = $null })
 $files.Add(@{ Name = 'ROMVER'; Data = [Text.Encoding]::ASCII.GetBytes($RomVer + "`n`0") })
 
