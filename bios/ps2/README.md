@@ -5,8 +5,12 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 ## Tình trạng
 
-BIOS đã nạp được file ELF của game từ đĩa và chạy những lệnh đầu tiên của game. **Chưa chạy được game**: game dừng ở các
-syscall chưa viết, và chưa có phần SIF / khởi động lại IOP mà mọi game cần.
+BIOS đã nạp được file ELF của game từ đĩa và chạy phần khởi tạo đầu tiên của game. **Chưa chạy được game, chưa có hình**:
+game (Naruto Ultimate Ninja 2) dừng ở các syscall SIF chưa viết (0x78, 0x7A), và chưa có phần khởi động lại IOP mà mọi game cần.
+
+Điều đã thấy khi chạy game: thư viện trong game tự cài syscall riêng bằng SetSyscall, chép mã kernel của nó vào
+0x80075000 và 0x80076000 (hẹn giờ, TLB) và 0x28 byte vào 0x82000, rồi dò bộ nhớ kernel để tìm bảng syscall. Kernel này đã
+chạy được các bước đó, nhưng chưa biết mã ấy có dựa vào cấu trúc bên trong của kernel Sony hay không.
 
 Đã kiểm chứng (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026, Zig 0.17.1): `build.ps1` dựng ROM 4 MB từ mã trong `src/`;
 core báo `Bios Found: USA v01.00(28/11/2026) Console` và chạy mã ở đầu ROM. Chương trình tự thử (`src/ee_selftest.c`,
@@ -18,7 +22,8 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Ảnh ROM (bảng thư mục, `RESET`, `ROMVER`) | xong |
 | Mã khởi động phía EE | xong |
 | Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
-| Kernel EE: SIF, hẹn giờ (alarm), SetSyscall, LoadExecPS2, TLB | chưa viết |
+| Kernel EE: SetSyscall (game cài syscall riêng), thiết lập máy | chạy được |
+| Kernel EE: SIF, hẹn giờ (alarm), LoadExecPS2, TLB | chưa viết |
 | Trình nạp game (EELOAD): đọc ISO 9660, SYSTEM.CNF, nạp ELF, ExecPS2 | chạy được với đĩa Naruto (khởi động nhanh của PCSX2 nhận ra) |
 | Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
 | Phía IOP: nhận lệnh SIF, khởi động lại bằng IOPRP của game, module trong ROM | chưa viết |
@@ -37,7 +42,7 @@ Kết quả: `gamecenter-ps2-bios.bin` (4 MB). Đặt vào `<thư mục system>/
 ## Thử trên máy tính
 
 `test/runcore.c` là trình chạy core libretro không giao diện: nạp `pcsx2_libretro.dll`, chạy một số khung hình
-và in log của core cùng nhật ký của BIOS (BIOS ghi chữ vào RAM ở địa chỉ vật lý 0x70000; core bản libretro
+và in log của core cùng nhật ký của BIOS (BIOS ghi chữ vào RAM ở địa chỉ vật lý 0x60000; core bản libretro
 không in những gì ghi ra cổng nối tiếp của EE). Chọn ROM bằng `pcsx2_bios=<tên file>`.
 
 ```

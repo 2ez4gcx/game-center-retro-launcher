@@ -7,8 +7,9 @@
 // Thanh ghi nằm ở địa chỉ vật lý 0x1000xxxx, truy cập qua KSEG1 (0xBxxxxxxx)
 #define EE_SIO_TXFIFO 0xB000F180u
 
-// Vùng nhật ký của BIOS trong RAM (địa chỉ vật lý 0x70000), truy cập qua KSEG1
-#define EE_BOOT_LOG 0xA0070000u
+// Vùng nhật ký của BIOS trong RAM (địa chỉ vật lý 0x60000..0x70000), truy cập qua KSEG1.
+// Không đặt ở 0x70000 trở lên: thư viện trong game chép mã kernel riêng của nó vào 0x75000 và 0x76000.
+#define EE_BOOT_LOG 0xA0060000u
 
 // Bộ điều khiển ngắt (INTC) và DMA (DMAC) của EE
 #define EE_INTC_STAT 0xB000F000u // ghi 1 để xóa cờ

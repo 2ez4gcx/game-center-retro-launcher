@@ -21,7 +21,7 @@ static long g_frames, g_videoFrames;
 
 // Nhật ký của BIOS: BIOS ghi chữ vào một vùng RAM cố định của EE, trình chạy thử đọc ra sau mỗi khung hình
 // (core PCSX2 bản libretro không in những gì máy khách ghi ra cổng nối tiếp).
-#define GUEST_LOG_ADDR 0x70000
+#define GUEST_LOG_ADDR 0x60000
 #define GUEST_LOG_MAGIC 0x47434C47u
 #define GUEST_LOG_SIZE 0xFFF8u
 static uint8_t* g_ram;

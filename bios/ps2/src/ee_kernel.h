@@ -66,6 +66,7 @@ extern Frame* g_frame;  // ngữ cảnh của luồng đang chạy
 void ee_exc_entry(void);
 void ee_resume(Frame* frame) __attribute__((noreturn));
 s32 ee_call_user(u32 func, u32 arg0, u32 arg1, u32 gp);
+void ee_call_frame(u32 func, Frame* frame);
 void ee_thread_exit_stub(void);
 void ee_idle_loop(void);
 u32 ee_get_status(void);

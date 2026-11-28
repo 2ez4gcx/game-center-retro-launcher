@@ -114,6 +114,8 @@ static u32 g_gsImr;
 static u32 g_vsyncFlag1;
 static u32 g_vsyncFlag2;
 static u32 g_unknownLogged[8];
+static u32 g_osdConfig = 0x00010000; // thiết lập của máy: ngôn ngữ tiếng Anh, màn hình 4:3
+static u32 g_customSyscalls[0x100]; // hàm do game cài bằng SetSyscall, 0 = không có
 static u8 g_idleStack[1024] __attribute__((aligned(16)));
 
 // Tham số dòng lệnh của chương trình đang chạy (ExecPS2 chép vào, InitMainThread trao lại cho crt0 của game)
@@ -899,9 +901,33 @@ static void sysMachineType(Frame* f)
 	setResult(f, 0);
 }
 
+// SetOsdConfigParam / GetOsdConfigParam: thiết lập của máy (ngôn ngữ, kiểu màn hình) dưới dạng một từ 32 bit
+static void sysSetOsdConfigParam(Frame* f)
+{
+	g_osdConfig = *(const u32*)ARG(f, 0);
+}
+
+static void sysGetOsdConfigParam(Frame* f)
+{
+	*(u32*)ARG(f, 0) = g_osdConfig;
+}
+
 static void sysExit(Frame* f)
 {
 	fatal("chuong trinh goi Exit", f, 0);
+}
+
+// SetSyscall(number, func): game cài hàm của chính nó làm syscall; hàm đó chạy ở chế độ kernel
+static void sysSetSyscall(Frame* f)
+{
+	u32 number = ARG(f, 0) & 0xFF;
+	g_customSyscalls[number] = ARG(f, 1);
+	bootPrint("kernel: SetSyscall 0x");
+	bootPrintHex(number);
+	bootPrint(" -> ");
+	bootPrintHex(ARG(f, 1));
+	bootPrint("\n");
+	setResult(f, 0);
 }
 
 // ---- Chạy chương trình ----
@@ -941,6 +967,7 @@ static void sysExecPS2(Frame* f)
 	}
 	for(u32 id = 0; id < MAX_SEMAS; id++) g_semas[id].used = 0;
 	for(u32 id = 0; id < MAX_HANDLERS; id++) g_handlers[id].used = 0;
+	for(u32 i = 0; i < 0x100; i++) g_customSyscalls[i] = 0;
 	for(u32 i = 0; i < 16; i++) g_intcHandlers[i] = g_dmacHandlers[i] = 0;
 	REG32(EE_INTC_MASK) = REG32(EE_INTC_MASK);
 	REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT) & 0xFFFF0000u;
@@ -1020,11 +1047,14 @@ static const SyscallFn g_syscalls[0x80] = {
     [0x46] = sysPollSema,
     [0x47] = sysReferSemaStatus,
     [0x48] = sysReferSemaStatus,
+    [0x4A] = sysSetOsdConfigParam,
+    [0x4B] = sysGetOsdConfigParam,
     [0x64] = sysFlushCache,
     [0x68] = sysFlushCache,
     [0x70] = sysGsGetIMR,
     [0x71] = sysGsPutIMR,
     [0x73] = sysSetVSyncFlag,
+    [0x74] = sysSetSyscall,
     [0x7E] = sysMachineType,
     [0x7F] = sysGetMemorySize,
 };
@@ -1034,6 +1064,31 @@ static void doSyscall(Frame* f)
 	// Số hiệu nằm ở $v1; bản gọi từ trong hàm xử lý ngắt (tên có chữ i ở đầu) dùng số âm
 	s32 number = (s32)f->gpr[REG_V1].w[0];
 	if(number < 0) number = -number;
+	if(number < 0x100 && g_customSyscalls[number])
+	{
+		// Ghi lại vài chục lần gọi đầu để biết thư viện trong game dùng các syscall tự cài ra sao
+		static u32 logged;
+		u32 a0 = ARG(f, 0), a1 = ARG(f, 1), a2 = ARG(f, 2);
+		ee_call_frame(g_customSyscalls[number], f);
+		if(logged < 40)
+		{
+			logged++;
+			bootPrint("kernel: syscall tu cai 0x");
+			bootPrintHex((u32)number);
+			bootPrint("(");
+			bootPrintHex(a0);
+			bootPrint(", ");
+			bootPrintHex(a1);
+			bootPrint(", ");
+			bootPrintHex(a2);
+			bootPrint(") = ");
+			bootPrintHex(f->gpr[REG_V0].w[0]);
+			bootPrint(" tai ");
+			bootPrintHex(f->epc - 4);
+			bootPrint("\n");
+		}
+		return;
+	}
 	if(number < 0x80 && g_syscalls[number])
 	{
 		g_syscalls[number](f);

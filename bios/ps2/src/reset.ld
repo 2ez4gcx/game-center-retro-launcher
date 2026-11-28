@@ -22,5 +22,5 @@ SECTIONS
 
 /* CPU bắt đầu chạy từ byte đầu của ROM, nên _start phải nằm đúng ở đó */
 ASSERT(_start == 0xBFC00000, "_start khong nam o dau ROM")
-/* Vùng 0x70000 trở lên của RAM là nhật ký của BIOS */
-ASSERT(_ee_kernel_stack_top <= 0x80070000, "kernel EE lan sang vung nhat ky")
+/* Vùng 0x60000..0x70000 của RAM là nhật ký của BIOS; 0x70000..0x80000 để trống cho mã kernel mà thư viện trong game tự chép vào */
+ASSERT(_ee_kernel_stack_top <= 0x80060000, "kernel EE lan sang vung nhat ky")

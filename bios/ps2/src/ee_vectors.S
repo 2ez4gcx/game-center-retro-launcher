@@ -168,6 +168,35 @@ ee_call_user:
 	jr	$ra
 	addiu	$sp, $sp, 32
 
+# void ee_call_frame(func, frame): kernel gọi một hàm syscall do game cài bằng SetSyscall.
+# Tham số lấy nguyên 128 bit từ khung của nơi gọi ($a0-$a3, $t0-$t3, $gp); kết quả $v0 ghi lại vào khung.
+	.globl ee_call_frame
+ee_call_frame:
+	addiu	$sp, $sp, -32
+	sw	$ra, 28($sp)
+	sw	$s0, 24($sp)
+	sw	$s1, 20($sp)
+	sw	$gp, 16($sp)
+	move	$s1, $sp
+	move	$s0, $a1
+	move	$t9, $a0
+	srl	$t4, $sp, 4
+	sll	$sp, $t4, 4
+	addiu	$sp, $sp, -32
+	.irp n, 4, 5, 6, 7, 8, 9, 10, 11, 28
+	LQ(\n, \n * 16, 16)
+	.endr
+	jalr	$t9
+	nop
+	sd	$v0, 2 * 16($s0)
+	move	$sp, $s1
+	lw	$gp, 16($sp)
+	lw	$s1, 20($sp)
+	lw	$s0, 24($sp)
+	lw	$ra, 28($sp)
+	jr	$ra
+	addiu	$sp, $sp, 32
+
 # Hàm của luồng trả về thì rơi vào đây: gọi ExitThread
 	.globl ee_thread_exit_stub
 ee_thread_exit_stub:
