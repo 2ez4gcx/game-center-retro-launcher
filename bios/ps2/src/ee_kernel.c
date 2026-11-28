@@ -799,11 +799,13 @@ static void removeHandler(Frame* f, Handler** lists)
 
 static void sysAddIntcHandler(Frame* f)
 {
+#ifdef GC_KERNEL_DEBUG
 	bootPrint("kernel: AddIntcHandler nguon ");
 	bootPrintHex(ARG(f, 0));
 	bootPrint(" ham ");
 	bootPrintHex(ARG(f, 1));
 	bootPrint("\n");
+#endif
 	addHandler(f, g_intcHandlers);
 }
 
@@ -814,11 +816,13 @@ static void sysRemoveIntcHandler(Frame* f)
 
 static void sysAddDmacHandler(Frame* f)
 {
+#ifdef GC_KERNEL_DEBUG
 	bootPrint("kernel: AddDmacHandler kenh ");
 	bootPrintHex(ARG(f, 0));
 	bootPrint(" ham ");
 	bootPrintHex(ARG(f, 1));
 	bootPrint("\n");
+#endif
 	addHandler(f, g_dmacHandlers);
 }
 
@@ -908,7 +912,8 @@ static void doInterrupt(u32 cause)
 			g_intcCount[line]++;
 			if(line == INTC_VBLANK_START)
 			{
-				// Nhịp tim để gỡ lỗi: mỗi 60 lần quét dọc in vị trí luồng đang chạy (chỉ 20 lần đầu)
+#ifdef GC_KERNEL_DEBUG
+				// Chỉ khi dựng với -DGC_KERNEL_DEBUG: nhịp tim và thống kê gỡ lỗi, in ra nhật ký của BIOS
 				static u32 beats, printed, reports;
 				beats++;
 #ifdef GC_FORCE_DISPLAY
@@ -967,41 +972,6 @@ static void doInterrupt(u32 cause)
 							bootPrint(" danh thuc=");
 							bootPrintDec(t->wakeupCount);
 							// Các từ trên ngăn xếp trông giống địa chỉ mã của game: chuỗi lời gọi gần đúng
-							if(id == 1)
-							{
-								// Gỡ lỗi riêng cho game đang thử: đối tượng điều khiển khung hình nằm ở *(gp - 0x6960)
-								u32 gp = t->frame.gpr[REG_GP].w[0];
-								u32 object = *(const u32*)((gp - 0x6960) & 0x01FFFFFCu);
-								const u8* bytes = (const u8*)(object & 0x01FFFFFFu);
-								bootPrint(" gp=");
-								bootPrintHex(gp);
-								bootPrint(" doi tuong=");
-								bootPrintHex(object);
-								bootPrint(" [0..3]=");
-								bootPrintHex(*(const u32*)bytes);
-								bootPrint(" [0x44c..]=");
-								bootPrintHex(*(const u32*)(bytes + 0x44c));
-								bootPrint(" [0x190..]=");
-								bootPrintHex(*(const u32*)(bytes + 0x190));
-								bootPrint(" [0x19c]=");
-								bootPrintHex(*(const u32*)(bytes + 0x19c));
-								// Trình phát phim của game: cấu trúc tiếng ở *(gp - 0x6658), hàng đợi hình ở *(gp - 0x6644)
-								static const s32 offsets[] = {-0x6658, -0x6644, -0x665c};
-								for(u32 n = 0; n < 3; n++)
-								{
-									u32 pointer = *(const u32*)((gp + (u32)offsets[n]) & 0x01FFFFFCu);
-									bootPrint("\nkernel:   phim[");
-									bootPrintDec((s32)n);
-									bootPrint("] @");
-									bootPrintHex(pointer);
-									bootPrint(":");
-									for(u32 k = 0; k < 26 && pointer >= 0x100000 && pointer < RAM_SIZE; k++)
-									{
-										bootPrint(" ");
-										bootPrintHex(((const u32*)(pointer & 0x01FFFFFCu))[k]);
-									}
-								}
-							}
 							if(id >= 1)
 							{
 								bootPrint(" ngan xep:");
@@ -1132,6 +1102,7 @@ static void doInterrupt(u32 cause)
 					}
 					bootPrint("\n");
 				}
+#endif
 			}
 			// Ngắt mà game chưa bật thì chỉ kernel dùng
 			if(!(g_intcEnabled & (1u << line))) continue;
@@ -1769,10 +1740,11 @@ Frame* ee_exception(Frame* frame, u32 cause)
 	}
 	if(g_nest == 1)
 	{
-		// Mã của luồng game chỉ nằm trong 0x100000..0x2000000; luồng rỗi (số 0) chạy mã của kernel trong ROM
+		// Mã của luồng game chỉ nằm trong 0x100000..0x2000000; luồng rỗi (số 0) chạy vòng lặp rỗi của kernel
 		u32 epc = frame->epc;
-		// (đoạn thoát luồng của kernel nằm trong ROM; mã kernel mà thư viện trong game tự chép nằm ở 0x80070000..0x80080000)
-		int inRom = epc >= 0xBFC00000u && epc < 0xBFC80000u;
+		// (đoạn thoát luồng của kernel nằm trong vùng mã kernel 0x80001000..0x80010000; mã kernel mà thư viện trong game
+		// tự chép nằm ở 0x80070000..0x80080000)
+		int inRom = epc >= 0x80001000u && epc < 0x80010000u;
 		int inGameKernelCode = epc >= 0x80070000u && epc < 0x80080000u;
 		if(g_current != &g_threads[0] && (epc < 0x00082000u || epc >= RAM_SIZE) && !inRom && !inGameKernelCode)
 		{
@@ -1822,14 +1794,8 @@ static void relayIopLog(void)
 	}
 }
 
-// Chạy khi không còn luồng nào sẵn sàng
-static void idleMain(void)
-{
-	// Không chép nhật ký của IOP ở đây: luồng này bị ngắt được, mà phần xử lý ngoại lệ cũng chép (hàm chép không chạy chồng được)
-	for(;;)
-	{
-	}
-}
+// Luồng rỗi chạy khi không còn luồng nào sẵn sàng: mã của nó được ghi vào RAM lúc khởi động (xem ee_kernel_start)
+#define IDLE_LOOP_ADDRESS 0x80081FC0u
 
 // ---- Khởi động ----
 
@@ -1910,7 +1876,14 @@ void ee_kernel_start(void)
 	// Luồng rỗi (id 0): chạy khi không còn luồng nào sẵn sàng
 	Thread* idle = &g_threads[0];
 	idle->used = 1;
-	idle->func = (u32)idleMain;
+	// Vòng lặp rỗi đặt trong RAM ở đúng 0x81FC0 với dạng "6 lệnh nop + nhảy không điều kiện về đầu": đó là chỗ và dạng
+	// của vòng lặp rỗi trong kernel máy thật, và bộ dịch mã arm64 của core PCSX2 chỉ nhận ra vòng lặp rỗi ở địa chỉ này để
+	// tua thẳng đồng hồ tới sự kiện kế tiếp. Vòng lặp ở chỗ khác bị giả lập từng vòng (vài trăm nghìn vòng mỗi khung hình).
+	u32* idleCode = (u32*)IDLE_LOOP_ADDRESS;
+	for(u32 i = 0; i < 6; i++) idleCode[i] = 0;
+	idleCode[6] = 0x1000FFF9u; // beq $zero, $zero, về đầu vòng lặp
+	idleCode[7] = 0;
+	idle->func = IDLE_LOOP_ADDRESS;
 	idle->stack = (u32)g_idleStack;
 	idle->stackSize = sizeof(g_idleStack);
 	idle->initPriority = IDLE_PRIORITY;

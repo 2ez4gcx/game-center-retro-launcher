@@ -16,6 +16,19 @@ _start:
 	nop
 
 ee_reset:
+	# Chép mã kernel của EE từ ROM sang RAM (từng từ 32 bit; cỡ là bội số của 16)
+	lui	$t0, %hi(_ee_text_rom)
+	addiu	$t0, $t0, %lo(_ee_text_rom)
+	lui	$t1, %hi(_ee_text_start)
+	addiu	$t1, $t1, %lo(_ee_text_start)
+	lui	$t2, %hi(_ee_text_end)
+	addiu	$t2, $t2, %lo(_ee_text_end)
+2:	lw	$t3, 0($t0)
+	addiu	$t0, $t0, 4
+	sw	$t3, 0($t1)
+	addiu	$t1, $t1, 4
+	bne	$t1, $t2, 2b
+	nop
 	lui	$sp, %hi(_ee_kernel_stack_top)
 	addiu	$sp, $sp, %lo(_ee_kernel_stack_top)
 	lui	$t9, %hi(ee_kernel_start)

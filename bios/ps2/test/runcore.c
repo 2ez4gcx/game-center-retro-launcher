@@ -7,7 +7,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 #include "libretro.h"
 
 static const char* g_system;
@@ -162,6 +170,7 @@ static void saveBmp(const char* path)
 }
 
 // Bắt lỗi truy cập bộ nhớ trong tiến trình: in khung hình đang chạy, địa chỉ lệnh lỗi so với đầu file core, địa chỉ bị truy cập
+#ifdef _WIN32
 static HMODULE g_core;
 static LONG WINAPI crashFilter(EXCEPTION_POINTERS* info)
 {
@@ -212,6 +221,44 @@ static LONG WINAPI crashFilter(EXCEPTION_POINTERS* info)
 }
 
 #define SYM(name) GetProcAddress(core, name)
+#else
+#define SYM(name) dlsym(core, name)
+#endif
+
+// Tham số "save=<khung>:<file>": ghi trạng thái máy sau khung đã cho; "load=<file>": nạp trạng thái trước khung đầu tiên.
+// Dùng để chép một điểm gần chỗ lỗi từ máy này sang máy khác (cùng phiên bản core).
+static void stateFile(void* core, const char* path, int load)
+{
+	size_t size = ((size_t (*)(void))SYM("retro_serialize_size"))();
+	void* data = malloc(size);
+	FILE* f = fopen(path, load ? "rb" : "wb");
+	bool ok = false;
+	if(f && data)
+	{
+		if(load)
+		{
+			size_t got = fread(data, 1, size, f);
+			ok = ((bool (*)(const void*, size_t))SYM("retro_unserialize"))(data, got);
+		}
+		else if(((bool (*)(void*, size_t))SYM("retro_serialize"))(data, size))
+			ok = fwrite(data, 1, size, f) == size;
+	}
+	if(f) fclose(f);
+	free(data);
+	printf("== %s trang thai %s (%zu byte): %s\n", load ? "nap" : "ghi", path, size, ok ? "duoc" : "THAT BAI");
+	fflush(stdout);
+}
+
+static double nowSeconds(void)
+{
+#ifdef _WIN32
+	return (double)GetTickCount64() / 1000.0;
+#else
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+#endif
+}
 
 int main(int argc, char** argv)
 {
@@ -220,6 +267,7 @@ int main(int argc, char** argv)
 		fprintf(stderr, "runcore <core.dll> <system> <save> <frames> [game|-] [out.bmp|-] [key=value ...]\n");
 		return 2;
 	}
+#ifdef _WIN32
 	HMODULE core = LoadLibraryA(argv[1]);
 	g_core = core;
 	SetUnhandledExceptionFilter(crashFilter);
@@ -228,6 +276,14 @@ int main(int argc, char** argv)
 		fprintf(stderr, "Khong nap duoc core %s (loi %lu)\n", argv[1], GetLastError());
 		return 2;
 	}
+#else
+	void* core = dlopen(argv[1], RTLD_NOW);
+	if(!core)
+	{
+		fprintf(stderr, "Khong nap duoc core %s (%s)\n", argv[1], dlerror());
+		return 2;
+	}
+#endif
 	g_system = argv[2];
 	g_save = argv[3];
 	g_frames = atol(argv[4]);
@@ -253,11 +309,31 @@ int main(int argc, char** argv)
 
 	void (*run)(void) = (void (*)(void))SYM("retro_run");
 	g_ram = (uint8_t*)((void* (*)(unsigned))SYM("retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM);
+	for(int o = 0; o < g_optCount; o++)
+		if(!strncmp(g_opts[o], "load=", 5)) stateFile(core, g_opts[o] + 5, 1);
+	// Tham số "fps=<N>": cứ N khung hình in tốc độ chạy (khung hình mỗi giây thật)
+	long fpsEvery = 0;
+	for(int o = 0; o < g_optCount; o++)
+		if(!strncmp(g_opts[o], "fps=", 4)) fpsEvery = atol(g_opts[o] + 4);
+	double fpsStart = nowSeconds();
 	for(long i = 0; i < g_frames; i++)
 	{
 		g_frameNow = i;
 		run();
 		pumpGuestLog();
+		if(fpsEvery > 0 && (i + 1) % fpsEvery == 0)
+		{
+			double now = nowSeconds();
+			printf("== khung %ld: %.1f khung/giay\n", i + 1, (double)fpsEvery / (now - fpsStart));
+			fflush(stdout);
+			fpsStart = now;
+		}
+		for(int o = 0; o < g_optCount; o++)
+		{
+			char* end;
+			if(strncmp(g_opts[o], "save=", 5) || strtol(g_opts[o] + 5, &end, 10) != i + 1 || *end != ':') continue;
+			stateFile(core, end + 1, 0);
+		}
 		// Tham số "shots=<N>": cứ N khung hình lưu một ảnh shot-<số khung>.bmp
 		for(int o = 0; o < g_optCount; o++)
 		{
@@ -299,6 +375,10 @@ int main(int argc, char** argv)
 	}
 	fflush(stdout);
 	// Thoát thẳng: không cần dọn core cho một lần chạy thử
+#ifdef _WIN32
 	TerminateProcess(GetCurrentProcess(), 0);
+#else
+	_exit(0);
+#endif
 	return 0;
 }
