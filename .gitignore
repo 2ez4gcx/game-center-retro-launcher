@@ -7,3 +7,7 @@ publish/
 
 # Game thử nghiệm chép vào để kiểm tra bản Android (không đưa lên repo)
 /Game/
+
+# Nguồn và công cụ tải về để dựng / thử BIOS PS2 và core (không đưa lên repo)
+/external/
+/bios/ps2/out/

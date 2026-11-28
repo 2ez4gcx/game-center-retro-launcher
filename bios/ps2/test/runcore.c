@@ -1,0 +1,187 @@
+// Trình chạy thử core libretro không giao diện (Windows): nạp core, chạy N khung hình, in log của core ra stdout.
+// Dùng để thử BIOS PS2 của dự án với core PCSX2 mà không cần mở app.
+//   runcore <core.dll> <thư mục system> <thư mục save> <số khung> [game|-] [ảnh.bmp] [khóa=giá trị ...]
+// Thiết lập core (ví dụ pcsx2_fastboot=enabled) truyền ở cuối dòng lệnh.
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <windows.h>
+#include "libretro.h"
+
+static const char* g_system;
+static const char* g_save;
+static char** g_opts;
+static int g_optCount;
+static enum retro_pixel_format g_format = RETRO_PIXEL_FORMAT_0RGB1555;
+static uint32_t* g_frame;
+static unsigned g_width, g_height;
+static long g_frames, g_videoFrames;
+
+// Nhật ký của BIOS: BIOS ghi chữ vào một vùng RAM cố định của EE, trình chạy thử đọc ra sau mỗi khung hình
+// (core PCSX2 bản libretro không in những gì máy khách ghi ra cổng nối tiếp).
+#define GUEST_LOG_ADDR 0x70000
+#define GUEST_LOG_MAGIC 0x47434C47u
+#define GUEST_LOG_SIZE 0xFFF8u
+static uint8_t* g_ram;
+static uint32_t g_logRead;
+
+static void pumpGuestLog(void)
+{
+	if(!g_ram) return;
+	const uint32_t* header = (const uint32_t*)(g_ram + GUEST_LOG_ADDR);
+	if(header[0] != GUEST_LOG_MAGIC) return;
+	uint32_t written = header[1];
+	if(written - g_logRead > GUEST_LOG_SIZE) g_logRead = written - GUEST_LOG_SIZE;
+	for(; g_logRead != written; g_logRead++) putchar(g_ram[GUEST_LOG_ADDR + 8 + g_logRead % GUEST_LOG_SIZE]);
+	fflush(stdout);
+}
+
+static void logPrint(enum retro_log_level level, const char* fmt, ...)
+{
+	static const char* names[] = {"DBG", "INF", "WRN", "ERR"};
+	va_list args;
+	va_start(args, fmt);
+	printf("[%s] ", names[level & 3]);
+	vprintf(fmt, args);
+	va_end(args);
+	fflush(stdout);
+}
+
+static bool environment(unsigned cmd, void* data)
+{
+	switch(cmd)
+	{
+	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+		((struct retro_log_callback*)data)->log = logPrint;
+		return true;
+	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+		*(const char**)data = g_system;
+		return true;
+	case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+		*(const char**)data = g_save;
+		return true;
+	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+		g_format = *(enum retro_pixel_format*)data;
+		return true;
+	case RETRO_ENVIRONMENT_GET_VARIABLE:
+	{
+		struct retro_variable* var = (struct retro_variable*)data;
+		size_t keyLen = strlen(var->key);
+		var->value = NULL;
+		for(int i = 0; i < g_optCount; i++)
+		{
+			if(!strncmp(g_opts[i], var->key, keyLen) && g_opts[i][keyLen] == '=')
+			{
+				var->value = g_opts[i] + keyLen + 1;
+				return true;
+			}
+		}
+		return false;
+	}
+	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+		*(bool*)data = false;
+		return true;
+	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
+	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+	case RETRO_ENVIRONMENT_SET_GEOMETRY:
+	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch)
+{
+	g_videoFrames++;
+	if(!data || g_format != RETRO_PIXEL_FORMAT_XRGB8888) return;
+	if(width != g_width || height != g_height)
+	{
+		free(g_frame);
+		g_frame = (uint32_t*)malloc((size_t)width * height * 4);
+		g_width = width;
+		g_height = height;
+	}
+	for(unsigned y = 0; y < height; y++)
+		memcpy(g_frame + (size_t)y * width, (const uint8_t*)data + y * pitch, (size_t)width * 4);
+}
+
+static void audioSample(int16_t left, int16_t right) {}
+static size_t audioBatch(const int16_t* data, size_t frames) { return frames; }
+static void inputPoll(void) {}
+static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) { return 0; }
+
+static void saveBmp(const char* path)
+{
+	if(!g_frame) return;
+	FILE* f = fopen(path, "wb");
+	if(!f) return;
+	uint32_t size = g_width * g_height * 4;
+	uint8_t header[54] = {'B', 'M'};
+	*(uint32_t*)(header + 2) = 54 + size;
+	*(uint32_t*)(header + 10) = 54;
+	*(uint32_t*)(header + 14) = 40;
+	*(int32_t*)(header + 18) = (int32_t)g_width;
+	*(int32_t*)(header + 22) = -(int32_t)g_height;
+	*(uint16_t*)(header + 26) = 1;
+	*(uint16_t*)(header + 28) = 32;
+	*(uint32_t*)(header + 34) = size;
+	fwrite(header, 1, sizeof(header), f);
+	fwrite(g_frame, 1, size, f);
+	fclose(f);
+}
+
+#define SYM(name) GetProcAddress(core, name)
+
+int main(int argc, char** argv)
+{
+	if(argc < 5)
+	{
+		fprintf(stderr, "runcore <core.dll> <system> <save> <frames> [game|-] [out.bmp|-] [key=value ...]\n");
+		return 2;
+	}
+	HMODULE core = LoadLibraryA(argv[1]);
+	if(!core)
+	{
+		fprintf(stderr, "Khong nap duoc core %s (loi %lu)\n", argv[1], GetLastError());
+		return 2;
+	}
+	g_system = argv[2];
+	g_save = argv[3];
+	g_frames = atol(argv[4]);
+	const char* game = (argc > 5 && strcmp(argv[5], "-")) ? argv[5] : NULL;
+	const char* bmp = (argc > 6 && strcmp(argv[6], "-")) ? argv[6] : NULL;
+	g_opts = argv + 7;
+	g_optCount = argc > 7 ? argc - 7 : 0;
+
+	((void (*)(retro_environment_t))SYM("retro_set_environment"))(environment);
+	((void (*)(retro_video_refresh_t))SYM("retro_set_video_refresh"))(videoRefresh);
+	((void (*)(retro_audio_sample_t))SYM("retro_set_audio_sample"))(audioSample);
+	((void (*)(retro_audio_sample_batch_t))SYM("retro_set_audio_sample_batch"))(audioBatch);
+	((void (*)(retro_input_poll_t))SYM("retro_set_input_poll"))(inputPoll);
+	((void (*)(retro_input_state_t))SYM("retro_set_input_state"))(inputState);
+	((void (*)(void))SYM("retro_init"))();
+
+	struct retro_game_info info = {0};
+	info.path = game;
+	bool loaded = ((bool (*)(const struct retro_game_info*))SYM("retro_load_game"))(game ? &info : NULL);
+	printf("== retro_load_game: %s\n", loaded ? "duoc" : "THAT BAI");
+	fflush(stdout);
+	if(!loaded) return 1;
+
+	void (*run)(void) = (void (*)(void))SYM("retro_run");
+	g_ram = (uint8_t*)((void* (*)(unsigned))SYM("retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM);
+	for(long i = 0; i < g_frames; i++)
+	{
+		run();
+		pumpGuestLog();
+	}
+	printf("== da chay %ld khung, core goi video %ld lan, khung cuoi %ux%u\n", g_frames, g_videoFrames, g_width, g_height);
+	fflush(stdout);
+	if(bmp) saveBmp(bmp);
+	// Thoát thẳng: không cần dọn core cho một lần chạy thử
+	TerminateProcess(GetCurrentProcess(), 0);
+	return 0;
+}
