@@ -111,7 +111,27 @@ static void videoRefresh(const void* data, unsigned width, unsigned height, size
 static void audioSample(int16_t left, int16_t right) {}
 static size_t audioBatch(const int16_t* data, size_t frames) { return frames; }
 static void inputPoll(void) {}
-static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) { return 0; }
+// Tham số "press=<nút>@<khung>[,<nút>@<khung>...]": giữ một nút của tay cầm 1 trong 8 khung hình kể từ khung đã cho.
+// <nút> là số hiệu nút của libretro (3 = START, 0 = nút dưới / X của PS2, 8 = nút phải / tròn của PS2).
+static long g_frameNow;
+static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+	if(port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
+	for(int o = 0; o < g_optCount; o++)
+	{
+		if(strncmp(g_opts[o], "press=", 6)) continue;
+		for(const char* p = g_opts[o] + 6; *p;)
+		{
+			char* end;
+			long button = strtol(p, &end, 10);
+			long frame = (*end == '@') ? strtol(end + 1, &end, 10) : -1;
+			if(button == (long)id && g_frameNow >= frame && g_frameNow < frame + 8) return 1;
+			p = (*end == ',') ? end + 1 : end;
+			if(end == p && *p) break;
+		}
+	}
+	return 0;
+}
 
 static void saveBmp(const char* path)
 {
@@ -175,6 +195,7 @@ int main(int argc, char** argv)
 	g_ram = (uint8_t*)((void* (*)(unsigned))SYM("retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM);
 	for(long i = 0; i < g_frames; i++)
 	{
+		g_frameNow = i;
 		run();
 		pumpGuestLog();
 		// Tham số "shots=<N>": cứ N khung hình lưu một ảnh shot-<số khung>.bmp

@@ -118,6 +118,10 @@ static u32 g_intcEnabled; // các ngắt INTC mà game đã bật bằng EnableI
 static u32 g_unknownLogged[8];
 static u32 g_osdConfig = 0x00010000; // thiết lập của máy: ngôn ngữ tiếng Anh, màn hình 4:3
 static u32 g_syscallCount[0x100]; // thống kê gỡ lỗi: số lần gọi từng syscall
+static u32 g_rpcLast[4]; // gỡ lỗi: lời gọi RPC gần nhất (client, số hàm, địa chỉ nhận, cỡ nhận)
+static u32 g_rpcCalls;
+static u32 g_intcCount[16]; // gỡ lỗi: số lần mỗi nguồn ngắt INTC xảy ra
+static u32 g_dmacCount[16];
 static u32 g_customSyscalls[0x100]; // hàm do game cài bằng SetSyscall, 0 = không có
 static u8 g_idleStack[1024] __attribute__((aligned(16)));
 
@@ -856,15 +860,92 @@ static void doInterrupt(u32 cause)
 		{
 			if(!(pending & (1u << line))) continue;
 			REG32(EE_INTC_STAT) = 1u << line;
+			g_intcCount[line]++;
 			if(line == INTC_VBLANK_START)
 			{
 				// Nhịp tim để gỡ lỗi: mỗi 60 lần quét dọc in vị trí luồng đang chạy (chỉ 20 lần đầu)
 				static u32 beats, printed, reports;
 				beats++;
+#ifdef GC_FORCE_DISPLAY
+				// THỬ NGHIỆM gỡ lỗi: sau 2400 lần quét dọc, ép mạch hiển thị 1 của GS đọc vùng nhớ hình ở địa chỉ 0, 640x448
+				if(beats > 2400)
+				{
+					REG32(0xB2000000u) = 0x00008025u; // PMODE: bật mạch 1
+					REG32(0xB2000004u) = 0;
+					REG32(0xB2000070u) = 10u << 9;    // DISPFB1: bộ nhớ hình từ 0, rộng 640, 32 bit
+					REG32(0xB2000074u) = 0;
+					REG32(0xB2000080u) = 632u | (50u << 12) | (3u << 23); // DISPLAY1: vị trí và độ phóng
+					REG32(0xB2000084u) = 2559u | (447u << 12);
+				}
+#endif
 				// Thống kê gỡ lỗi: cứ 600 lần quét dọc in số lần gọi từng syscall trong quãng đó (6 lần đầu)
 				if(beats % 600 == 0 && reports < 6)
 				{
 					reports++;
+					bootPrint("kernel: RPC gan nhat: client ");
+					bootPrintHex(g_rpcLast[0]);
+					bootPrint(" ham ");
+					bootPrintHex(g_rpcLast[1]);
+					bootPrint(" so loi goi ");
+					bootPrintDec((s32)g_rpcCalls);
+					bootPrint(" ket qua:");
+					for(u32 i = 0; i < 4 && i * 4 < g_rpcLast[3]; i++)
+					{
+						bootPrint(" ");
+						bootPrintHex(((const u32*)(g_rpcLast[2] & 0x01FFFFFFu))[i]);
+					}
+					bootPrint("\n");
+					g_rpcCalls = 0;
+					if(reports == 3)
+					{
+						// Danh sách module IOP đã nạp: chuỗi phần đầu 0x30 byte, bắt đầu từ SYSMEM ở 0x800
+						bootPrint("kernel: module IOP:");
+						u32 header = 0x800;
+						for(u32 n = 0; n < 40 && header && header < 0x200000; n++)
+						{
+							const volatile u32* h = (const volatile u32*)(EE_IOP_RAM + header);
+							u32 name = h[1];
+							bootPrint(" ");
+							char text[2] = {0, 0};
+							for(u32 c = 0; c < 12 && name && name < 0x200000; c++)
+							{
+								text[0] = (char)REG8(EE_IOP_RAM + name + c);
+								if(text[0] < ' ') break;
+								bootPrint(text);
+							}
+							bootPrint("@");
+							bootPrintHex(h[6]);
+							bootPrint("+");
+							bootPrintHex(h[7] + h[8] + h[9]);
+							header = h[0];
+						}
+						bootPrint("\n");
+					}
+					bootPrint("kernel: thong ke ngat INTC:");
+					for(u32 i = 0; i < 16; i++)
+					{
+						if(!g_intcCount[i]) continue;
+						bootPrint(" ");
+						bootPrintDec((s32)i);
+						bootPrint("x");
+						bootPrintDec((s32)g_intcCount[i]);
+						g_intcCount[i] = 0;
+					}
+					bootPrint(" DMAC:");
+					for(u32 i = 0; i < 16; i++)
+					{
+						if(!g_dmacCount[i]) continue;
+						bootPrint(" ");
+						bootPrintDec((s32)i);
+						bootPrint("x");
+						bootPrintDec((s32)g_dmacCount[i]);
+						g_dmacCount[i] = 0;
+					}
+					bootPrint(" MASK=");
+					bootPrintHex(REG32(EE_INTC_MASK));
+					bootPrint(" DSTAT=");
+					bootPrintHex(REG32(EE_DMAC_STAT));
+					bootPrint("\n");
 					bootPrint("kernel: thong ke syscall:");
 					for(u32 i = 0; i < 0x100; i++)
 					{
@@ -928,6 +1009,7 @@ static void doInterrupt(u32 cause)
 		{
 			if(!(pending & (1u << channel))) continue;
 			REG32(EE_DMAC_STAT) = 1u << channel;
+			g_dmacCount[channel]++;
 			runHandlers(g_dmacHandlers[channel], channel);
 		}
 	}
@@ -1065,6 +1147,83 @@ static void sysSifSetDma(Frame* f)
 		tag[5] = t->src & 0x1FFFFFFFu;
 		tag[6] = 0;
 		tag[7] = 0;
+		// Gỡ lỗi RPC: in mỗi lần gắn dịch vụ, và mỗi cặp (dịch vụ, số hàm) lần đầu được gọi
+		if(t->size >= 0x38 && (t->dest & 0xFFFFFF) == (g_sifRegs[0] & 0xFFFFFF))
+		{
+			const u32* packet = (const u32*)t->src;
+			static u32 seen[48][2];
+			static u32 seenCount;
+			if(packet[2] == 0x8000000Au)
+			{
+				g_rpcLast[0] = packet[7];
+				g_rpcLast[1] = packet[8];
+				g_rpcLast[2] = packet[10];
+				g_rpcLast[3] = packet[11];
+				g_rpcCalls++;
+				// Gỡ lỗi: lệnh đọc luồng của ổ đĩa (hàm 9) - in dữ liệu gửi kèm (khối ngay trước gói lệnh), 16 lần đầu
+				static u32 streamLogged;
+				// Kết quả của lần đọc luồng trước (số sector nhận được): in mỗi khi giá trị đổi, kèm số thứ tự lời gọi
+				static u32 streamCalls, lastResult = 0xFFFFFFFFu, changes;
+				if(packet[8] == 9)
+				{
+					u32 result = *(const u32*)(packet[10] & 0x01FFFFFFu);
+					streamCalls++;
+					if(result != lastResult && changes < 60)
+					{
+						changes++;
+						lastResult = result;
+						bootPrint("kernel: doc luong lan ");
+						bootPrintDec((s32)streamCalls);
+						bootPrint(": ket qua lan truoc = ");
+						bootPrintHex(result);
+						bootPrint("\n");
+					}
+				}
+				if(packet[8] == 9 && i > 0 && streamLogged < 4)
+				{
+					streamLogged++;
+					const u32* sent = (const u32*)transfers[i - 1].src;
+					bootPrint("kernel: lenh doc luong:");
+					for(u32 k = 0; k < 5; k++)
+					{
+						bootPrint(" ");
+						bootPrintHex(sent[k]);
+					}
+					bootPrint(" nhan o ");
+					bootPrintHex(packet[10]);
+					bootPrint("\n");
+				}
+			}
+			if(packet[2] == 0x80000009u)
+			{
+				bootPrint("kernel: RPC gan dich vu ");
+				bootPrintHex(packet[8]);
+				bootPrint(" client ");
+				bootPrintHex(packet[7]);
+				bootPrint("\n");
+			}
+			else if(packet[2] == 0x8000000Au)
+			{
+				u32 known = 0;
+				for(u32 k = 0; k < seenCount; k++)
+					if(seen[k][0] == packet[7] && seen[k][1] == packet[8]) known = 1;
+				if(!known && seenCount < 48)
+				{
+					seen[seenCount][0] = packet[7];
+					seen[seenCount][1] = packet[8];
+					seenCount++;
+					bootPrint("kernel: RPC goi lan dau, client ");
+					bootPrintHex(packet[7]);
+					bootPrint(" ham ");
+					bootPrintHex(packet[8]);
+					bootPrint(" gui ");
+					bootPrintHex(packet[9]);
+					bootPrint(" nhan ");
+					bootPrintHex(packet[11]);
+					bootPrint("\n");
+				}
+			}
+		}
 		if(g_sifLogCount < 24)
 		{
 			g_sifLogCount++;

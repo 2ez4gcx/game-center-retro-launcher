@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory = $true)][string]$Zig,
     [string]$Out = (Join-Path $PSScriptRoot 'out'),
     # 14 ký tự: phiên bản (4), vùng (A = Mỹ), loại máy (C = máy thường), ngày (năm tháng ngày)
-    [string]$RomVer = '0100AC20261128'
+    [string]$RomVer = '0100AC20261128',
+    # Cờ thêm cho trình biên dịch khi gỡ lỗi (ví dụ -DGC_FORCE_DISPLAY)
+    [string[]]$Defines = @()
 )
 $ErrorActionPreference = 'Stop'
 # Đường dẫn tuyệt đối: các hàm .NET bên dưới không theo thư mục hiện tại của PowerShell
@@ -32,7 +34,7 @@ function Build-Image([string]$name, [string[]]$sources, [string]$script, [string
         $o = Join-Path $obj ([IO.Path]::GetFileName($source) + '.o')
         # Mã phía IOP (R3000) chỉ được dùng lệnh MIPS I
         $cpu = if ($source -like 'iop_*') { '-mcpu=mips1' } else { '-mcpu=mips2' }
-        Invoke-Tool 'cc' ($flags + $cpu + @('-c', (Join-Path $src $source), '-o', $o))
+        Invoke-Tool 'cc' ($flags + $Defines + $cpu + @('-c', (Join-Path $src $source), '-o', $o))
         $o
     }
     $elf = Join-Path $obj "$name.elf"

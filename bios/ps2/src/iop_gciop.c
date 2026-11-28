@@ -57,6 +57,13 @@ static void printHex(u32 value)
 	print(text);
 }
 
+static void printHex2(u32 value)
+{
+	static const char table[] = "0123456789abcdef";
+	char text[3] = {table[(value >> 4) & 15], table[value & 15], 0};
+	print(text);
+}
+
 void gciop_fatal(u32 cause, u32 epc, u32 ra)
 {
 	print("GCIOP: NGOAI LE KHONG XU LY cause=");
@@ -118,18 +125,51 @@ static int defaultShouldSwitch(void)
 void* (*gciop_new_context_callback)(void* frame) = defaultNewContext;
 int (*gciop_should_switch_callback)(void) = defaultShouldSwitch;
 
+// Thống kê gỡ lỗi: số lần mỗi ngắt xảy ra, và số lần hàm xử lý trả về 0 (ngắt bị che lại) hoặc không có hàm xử lý
+static u32 g_irqCount[HANDLER_COUNT];
+static u32 g_irqDropped[HANDLER_COUNT];
+
 static int callHandler(u32 index)
 {
 	struct HandlerEntry entry = HANDLERS[index];
-	if(!entry.handler) return 0;
-	return ((IntrHandler)(entry.handler & ~3u))(entry.arg);
+	g_irqCount[index]++;
+	if(!entry.handler)
+	{
+		g_irqDropped[index]++;
+		return 0;
+	}
+	int result = ((IntrHandler)(entry.handler & ~3u))(entry.arg);
+	if(!result) g_irqDropped[index]++;
+	return result;
+}
+
+static void printStatistics(void)
+{
+	print("GCIOP: thong ke ngat (so:lan/bi che):");
+	for(u32 i = 0; i < HANDLER_COUNT; i++)
+	{
+		if(!g_irqCount[i] && !HANDLERS[i].handler) continue;
+		print(" ");
+		printHex2(i);
+		print(":");
+		printHex(g_irqCount[i]);
+		print("/");
+		printHex(g_irqDropped[i]);
+		if(!HANDLERS[i].handler) print("!");
+	}
+	print(" MASK=");
+	printHex(REG32(IOP_I_MASK));
+	print(" DICR=");
+	printHex(REG32(IOP_DMA_DICR));
+	print(" DICR2=");
+	printHex(REG32(IOP_DMA_DICR2));
+	print("\n");
 }
 
 // Phần hợp ngữ gọi sau khi lưu ngữ cảnh: chạy hàm xử lý của các ngắt đang chờ, rồi trả về khung cần phục hồi
 void* gciop_interrupt(void* frame, int nested)
 {
 	u32 pending = REG32(IOP_I_STAT) & REG32(IOP_I_MASK);
-	trace("ngat, STAT va MASK", REG32(IOP_I_STAT), REG32(IOP_I_MASK));
 	for(u32 irq = 0; irq < IRQ_HARDWARE_COUNT; irq++)
 	{
 		u32 bit = 1u << irq;
@@ -139,6 +179,28 @@ void* gciop_interrupt(void* frame, int nested)
 		REG32(IOP_I_STAT) = ~bit;
 		if(callHandler(irq)) REG32(IOP_I_MASK) |= bit;
 	}
+	// Gỡ lỗi: nhớ các vị trí khác nhau của mã bị ngắt (lấy mẫu xem IOP đang chạy ở đâu)
+	static u32 samples[12], sampleCount;
+	u32 epc = ((u32*)frame)[0x8C / 4];
+	u32 known = 0;
+	for(u32 i = 0; i < sampleCount; i++)
+		if(samples[i] == epc) known = 1;
+	if(!known && sampleCount < 12) samples[sampleCount++] = epc;
+	// Cứ 8192 lần ngắt in thống kê một lần (8 lần đầu)
+	static u32 interrupts, reports;
+	if((++interrupts & 0x1FFF) == 0 && reports < 8)
+	{
+		reports++;
+		printStatistics();
+		print("GCIOP: vi tri bi ngat:");
+		for(u32 i = 0; i < sampleCount; i++)
+		{
+			print(" ");
+			printHex(samples[i]);
+		}
+		print("\n");
+		sampleCount = 0;
+	}
 	if(!nested && gciop_should_switch_callback()) return gciop_new_context_callback(frame);
 	return frame;
 }
@@ -147,7 +209,6 @@ void* gciop_interrupt(void* frame, int nested)
 static void dispatchDma(u32 reg, u32 firstIndex, u32 channels)
 {
 	u32 state = REG32(reg);
-	trace("ngat DMA, thanh ghi va gia tri", reg, state);
 	for(u32 channel = 0; channel < channels; channel++)
 	{
 		u32 flag = 1u << (24 + channel);
