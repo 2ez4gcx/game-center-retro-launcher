@@ -6,8 +6,9 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 ## Tình trạng
 
 BIOS đã nạp được file ELF của game từ đĩa; game chạy hết phần khởi tạo kernel và SIF. **Chưa chạy được game, chưa có hình**:
-game (Naruto Ultimate Ninja 2) đang chờ dịch vụ RPC đầu tiên phía IOP (gắn tới dịch vụ ổ đĩa `0x80000592`), thứ chưa viết;
-phần khởi động lại IOP bằng IOPRP của game cũng chưa có.
+game (Naruto Ultimate Ninja 2) gọi xong hai dịch vụ ổ đĩa rồi ra lệnh khởi động lại IOP bằng `cdrom0:MODULESIOPRP310.IMG`,
+và BIOS chưa làm được việc đó. File IOPRP của game thiếu các module nền (INTRMAN, DMACMAN, TIMRMAN, HEAPLIB, và không có
+IOPBTCONF), nên BIOS phải tự có chúng, khớp đúng từng hàm với SYSMEM / LOADCORE / THREADMAN của game.
 
 Điều đã thấy khi chạy game: thư viện trong game tự cài syscall riêng bằng SetSyscall, chép mã kernel của nó vào
 0x80075000 và 0x80076000 (hẹn giờ, TLB) và 0x28 byte vào 0x82000, rồi dò bộ nhớ kernel để tìm bảng syscall. Kernel này đã
@@ -29,7 +30,8 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Trình nạp game (EELOAD): đọc ISO 9660, SYSTEM.CNF, nạp ELF, ExecPS2 | chạy được với đĩa Naruto (khởi động nhanh của PCSX2 nhận ra) |
 | Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
 | Phía IOP: nhận gói lệnh SIF, trả lời khởi tạo SIF / RPC | chạy được với game |
-| Phía IOP: dịch vụ RPC (ổ đĩa, file, nạp module), khởi động lại bằng IOPRP của game, module trong ROM | chưa viết |
+| Phía IOP: khung RPC (gắn, gọi, trả kết quả), nhận lệnh khởi động lại | chạy được với game |
+| Phía IOP: khởi động lại bằng IOPRP của game; module nền trong ROM (INTRMAN, DMACMAN, TIMRMAN, HEAPLIB, VBLANK, IOPBTCONF) | chưa viết |
 
 ## Dựng
 

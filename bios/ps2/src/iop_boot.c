@@ -61,23 +61,107 @@ static int readSectors(u32 lsn, u32 count, void* buffer)
 
 static u32 g_eeReceive; // vùng nhận gói lệnh phía EE, do EE báo trong gói khởi tạo
 
-// Gửi một gói lệnh SIF (số từ 32 bit cho trước) sang vùng nhận của EE, chờ gửi xong
-static void sifSend(const u32* packet, u32 words)
+// Gửi sang EE trong một lần: (tùy chọn) một khối dữ liệu tới địa chỉ bất kỳ của EE, rồi một gói lệnh SIF tới vùng nhận của EE.
+// Mỗi khối là một thẻ 16 byte: địa chỉ dữ liệu trong RAM của IOP kèm cờ, số từ; rồi thẻ cho EE: số quadword kèm cờ, địa chỉ đích.
+// Chỉ khối cuối mang cờ kết thúc và báo ngắt, để hàm xử lý phía EE chạy đúng một lần khi mọi thứ đã tới nơi.
+static void sifSend(const u32* packet, u32 words, u32 dataAddress, u32 dataBytes, u32 eeDataAddress)
 {
 	volatile u32* tag = (volatile u32*)(0xA0000000u + IOP_SIF_SEND);
-	volatile u32* body = tag + 4;
+	volatile u32* body = tag + 8;
 	for(u32 i = 0; i < words; i++) body[i] = packet[i];
-	// Thẻ của IOP: địa chỉ dữ liệu kèm cờ kết thúc, số từ; tiếp theo là thẻ cho EE: số quadword kèm cờ báo ngắt, địa chỉ đích
-	tag[0] = (IOP_SIF_SEND + 16) | 0xC0000000u;
-	tag[1] = words;
-	tag[2] = ((words + 3) / 4) | 0x80000000u;
-	tag[3] = g_eeReceive & 0x1FFFFFFFu;
+	u32 first = IOP_SIF_SEND + 16;
+	if(dataBytes)
+	{
+		u32 dataWords = (dataBytes + 3) / 4;
+		tag[0] = dataAddress & 0x00FFFFFFu;
+		tag[1] = dataWords;
+		tag[2] = ((dataWords + 3) / 4) | 0x10000000u;
+		tag[3] = eeDataAddress & 0x1FFFFFFFu;
+		first = IOP_SIF_SEND;
+	}
+	tag[4] = (IOP_SIF_SEND + 32) | 0xC0000000u;
+	tag[5] = words;
+	tag[6] = ((words + 3) / 4) | 0x80000000u;
+	tag[7] = g_eeReceive & 0x1FFFFFFFu;
 	REG32(IOP_DMA_PCR2) |= 0x800;
-	REG32(IOP_DMA9_TADR) = IOP_SIF_SEND;
+	REG32(IOP_DMA9_TADR) = first;
 	REG32(IOP_DMA9_CHCR) = 0x01000701;
 	while(REG32(IOP_DMA9_CHCR) & IOP_DMA_START)
 	{
 	}
+}
+
+// ---- RPC: game (phía EE) gọi dịch vụ chạy phía IOP ----
+// Giao thức là của thư viện SIF RPC trong game: "gắn" (0x80000009) tới một dịch vụ theo số hiệu, rồi "gọi" (0x8000000A)
+// với số hàm và dữ liệu; IOP báo xong bằng gói 0x80000008.
+
+#define SIF_CMD_RPC_END 0x80000008u
+#define SIF_CMD_RPC_BIND 0x80000009u
+#define SIF_CMD_RPC_CALL 0x8000000Au
+
+// Vùng đệm trong RAM của IOP: game gửi dữ liệu của lời gọi vào RPC_BUFFER, kết quả dựng ở RPC_RESULT
+#define RPC_BUFFER 0x00014000u
+#define RPC_RESULT 0x00018000u
+#define RPC_RESULT_MAX 0x4000u
+
+// Một dịch vụ: nhận số hàm và dữ liệu gửi, ghi kết quả; trả về 0 nếu biết hàm này
+static int rpcService(u32 service, u32 function, const u32* send, u32 sendSize, u32* result, u32 resultSize)
+{
+	(void)service;
+	(void)function;
+	(void)send;
+	(void)sendSize;
+	(void)result;
+	(void)resultSize;
+	return -1;
+}
+
+static void rpcEnd(const u32* packet, u32 command, u32 server, u32 resultBytes, u32 eeResultAddress)
+{
+	u32 reply[12] = {0x30, 0, SIF_CMD_RPC_END, 0, packet[4], packet[5], packet[6], packet[7], command, server, RPC_BUFFER, RPC_BUFFER};
+	sifSend(reply, 12, RPC_RESULT, resultBytes, eeResultAddress);
+}
+
+static void rpcBind(const u32* packet)
+{
+	u32 service = packet[8];
+	print("IOP: RPC gan dich vu ");
+	printHex(service, 8);
+	print("\n");
+	// "Con trỏ dịch vụ" trả về cho game chỉ để game gửi lại trong mỗi lời gọi: dùng luôn số hiệu dịch vụ
+	rpcEnd(packet, SIF_CMD_RPC_BIND, service, 0, 0);
+}
+
+static void rpcCall(const u32* packet)
+{
+	u32 function = packet[8];
+	u32 sendSize = packet[9];
+	u32 eeResult = packet[10];
+	u32 resultSize = packet[11];
+	u32 service = packet[13];
+	const u32* send = (const u32*)(0xA0000000u + RPC_BUFFER);
+	u32* result = (u32*)(0xA0000000u + RPC_RESULT);
+	if(resultSize > RPC_RESULT_MAX) resultSize = RPC_RESULT_MAX;
+	for(u32 i = 0; i < (resultSize + 3) / 4; i++) result[i] = 0;
+	if(rpcService(service, function, send, sendSize, result, resultSize) != 0)
+	{
+		print("IOP: RPC chua viet: dich vu ");
+		printHex(service, 8);
+		print(" ham ");
+		printHex(function, 8);
+		print(" gui ");
+		printHex(sendSize, 4);
+		print(" nhan ");
+		printHex(resultSize, 4);
+		print(" du lieu:");
+		for(u32 i = 0; i < 6 && i * 4 < sendSize; i++)
+		{
+			print(" ");
+			printHex(send[i], 8);
+		}
+		print("\n");
+	}
+	rpcEnd(packet, SIF_CMD_RPC_CALL, service, resultSize, eeResult);
 }
 
 // Xử lý một gói lệnh SIF vừa nhận từ EE
@@ -96,9 +180,13 @@ static void sifHandle(const u32* packet)
 	{
 		// Thư viện RPC của game chờ ô trạng thái số 0 khác 0 thì mới chạy tiếp
 		u32 reply[6] = {0x18, 0, SIF_CMD_SET_SREG, 0, 0, 1};
-		sifSend(reply, 6);
+		sifSend(reply, 6, 0, 0, 0);
 		print("IOP: SIF RPC khoi tao, da tra loi\n");
 	}
+	else if(command == SIF_CMD_RPC_BIND)
+		rpcBind(packet);
+	else if(command == SIF_CMD_RPC_CALL)
+		rpcCall(packet);
 	else if(command == SIF_CMD_RESET)
 	{
 		print("IOP: lenh khoi dong lai IOP: ");
