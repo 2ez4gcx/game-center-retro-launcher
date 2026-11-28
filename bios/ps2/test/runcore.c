@@ -26,6 +26,7 @@ static enum retro_pixel_format g_format = RETRO_PIXEL_FORMAT_0RGB1555;
 static uint32_t* g_frame;
 static unsigned g_width, g_height;
 static long g_frames, g_videoFrames;
+static long g_frameNow;
 
 // Nhật ký của BIOS: BIOS ghi chữ vào một vùng RAM cố định của EE, trình chạy thử đọc ra sau mỗi khung hình
 // (core PCSX2 bản libretro không in những gì máy khách ghi ra cổng nối tiếp).
@@ -57,10 +58,73 @@ static void logPrint(enum retro_log_level level, const char* fmt, ...)
 	fflush(stdout);
 }
 
+// Tham số "gl=1" (chỉ bản Android): cấp cho core một ngữ cảnh OpenGL ES 3 không màn hình (EGL pbuffer) và một
+// framebuffer 1280x1024, để thử bộ dựng hình OpenGL của core trên máy thật mà không cần mở app.
+#ifdef __ANDROID__
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#define GL_FRAME_WIDTH 1280
+#define GL_FRAME_HEIGHT 1024
+static struct retro_hw_render_callback g_hw;
+static bool g_glWanted, g_glActive;
+static GLuint g_fbo;
+
+static uintptr_t glCurrentFramebuffer(void) { return g_fbo; }
+static retro_proc_address_t glProcAddress(const char* name) { return (retro_proc_address_t)eglGetProcAddress(name); }
+
+static bool glStart(void)
+{
+	static const EGLint configAttributes[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, 0x40 /* ES3 */,
+	                                          EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
+	static const EGLint surfaceAttributes[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
+	static const EGLint contextAttributes[] = {0x3098 /* EGL_CONTEXT_CLIENT_VERSION */, 3, EGL_NONE};
+	EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	EGLConfig config;
+	EGLint count = 0;
+	if(!eglInitialize(display, NULL, NULL) || !eglChooseConfig(display, configAttributes, &config, 1, &count) || count < 1) return false;
+	EGLSurface surface = eglCreatePbufferSurface(display, config, surfaceAttributes);
+	EGLContext context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttributes);
+	if(!eglMakeCurrent(display, surface, surface, context)) return false;
+	GLuint color, depth;
+	glGenTextures(1, &color);
+	glBindTexture(GL_TEXTURE_2D, color);
+	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, GL_FRAME_WIDTH, GL_FRAME_HEIGHT);
+	glGenRenderbuffers(1, &depth);
+	glBindRenderbuffer(GL_RENDERBUFFER, depth);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, GL_FRAME_WIDTH, GL_FRAME_HEIGHT);
+	glGenFramebuffers(1, &g_fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, g_fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
+	printf("== GL: %s / %s, framebuffer %s\n", (const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VERSION),
+	       glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE ? "du" : "THIEU");
+	fflush(stdout);
+	return true;
+}
+#endif
+
 static bool environment(unsigned cmd, void* data)
 {
 	switch(cmd)
 	{
+#ifdef __ANDROID__
+	case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+		if(!g_glWanted) return false;
+		*(unsigned*)data = RETRO_HW_CONTEXT_OPENGLES3;
+		return true;
+	case RETRO_ENVIRONMENT_SET_HW_RENDER:
+	{
+		struct retro_hw_render_callback* hw = (struct retro_hw_render_callback*)data;
+		if(!g_glWanted || (hw->context_type != RETRO_HW_CONTEXT_OPENGLES3 && hw->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION)) return false;
+		hw->get_current_framebuffer = glCurrentFramebuffer;
+		hw->get_proc_address = glProcAddress;
+		g_hw = *hw;
+		g_glActive = true;
+		return true;
+	}
+	case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT:
+		return g_glWanted;
+#endif
 	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
 		((struct retro_log_callback*)data)->log = logPrint;
 		return true;
@@ -104,6 +168,37 @@ static bool environment(unsigned cmd, void* data)
 static void videoRefresh(const void* data, unsigned width, unsigned height, size_t pitch)
 {
 	g_videoFrames++;
+#ifdef __ANDROID__
+	if(data == RETRO_HW_FRAME_BUFFER_VALID)
+	{
+		// Chỉ đọc hình về ở khung cuối và các khung chụp (đọc về làm chậm GPU)
+		long every = 0;
+		for(int o = 0; o < g_optCount; o++)
+			if(!strncmp(g_opts[o], "shots=", 6)) every = atol(g_opts[o] + 6);
+		if(g_frameNow != g_frames - 1 && !(every > 0 && (g_frameNow + 1) % every == 0)) return;
+		if(width > GL_FRAME_WIDTH) width = GL_FRAME_WIDTH;
+		if(height > GL_FRAME_HEIGHT) height = GL_FRAME_HEIGHT;
+		if(width != g_width || height != g_height)
+		{
+			free(g_frame);
+			g_frame = (uint32_t*)malloc((size_t)width * height * 4);
+			g_width = width;
+			g_height = height;
+		}
+		uint32_t* rows = (uint32_t*)malloc((size_t)width * height * 4);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);
+		glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, rows);
+		// GL: gốc ở dưới trái, màu RGBA; ảnh BMP: gốc trên, BGRA
+		for(unsigned y = 0; y < height; y++)
+			for(unsigned x = 0; x < width; x++)
+			{
+				uint32_t c = rows[(size_t)(height - 1 - y) * width + x];
+				g_frame[(size_t)y * width + x] = (c & 0xFF00FF00u) | ((c & 0xFF) << 16) | ((c >> 16) & 0xFF);
+			}
+		free(rows);
+		return;
+	}
+#endif
 	if(!data || g_format != RETRO_PIXEL_FORMAT_XRGB8888) return;
 	if(width != g_width || height != g_height)
 	{
@@ -299,6 +394,10 @@ int main(int argc, char** argv)
 	g_opts = argv + 7;
 	g_optCount = argc > 7 ? argc - 7 : 0;
 
+#ifdef __ANDROID__
+	for(int o = 0; o < g_optCount; o++)
+		if(!strcmp(g_opts[o], "gl=1")) g_glWanted = true;
+#endif
 	((void (*)(retro_environment_t))SYM("retro_set_environment"))(environment);
 	((void (*)(retro_video_refresh_t))SYM("retro_set_video_refresh"))(videoRefresh);
 	((void (*)(retro_audio_sample_t))SYM("retro_set_audio_sample"))(audioSample);
@@ -313,6 +412,17 @@ int main(int argc, char** argv)
 	printf("== retro_load_game: %s\n", loaded ? "duoc" : "THAT BAI");
 	fflush(stdout);
 	if(!loaded) return 1;
+#ifdef __ANDROID__
+	if(g_glActive)
+	{
+		if(!glStart())
+		{
+			printf("== GL: khong tao duoc ngu canh EGL\n");
+			return 1;
+		}
+		if(g_hw.context_reset) g_hw.context_reset();
+	}
+#endif
 
 	void (*run)(void) = (void (*)(void))SYM("retro_run");
 	g_ram = (uint8_t*)((void* (*)(unsigned))SYM("retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM);

@@ -174,7 +174,8 @@ public sealed class GamePlayer
     /// - Máy băng và máy thùng (hình điểm ảnh): phóng hình kiểu "sharp" cho nét, không nhòe như làm mịn mặc định.
     /// - PS1: dựng hình 3D ở độ phân giải gấp đôi. PSP: độ phân giải gấp đôi (960x544). Hai mục này chỉ bật trên máy đủ
     ///   mạnh (<see cref="IsStrongDevice"/>); máy yếu giữ độ phân giải gốc để không tụt tốc độ.
-    /// - PS2 (LRPS2): chọn BIOS tự viết của dự án và vào game thẳng; để nguyên độ phân giải gốc.
+    /// - PS2 (LRPS2): chọn BIOS tự viết của dự án và vào game thẳng; tắt luồng VU1 riêng và dựng hình bằng phần mềm
+    ///   (hai mục này đo trên Note 9, xem chú thích ở dưới).
     /// </summary>
     private static string[] DefaultCoreOptions(string core)
     {
@@ -187,7 +188,10 @@ public sealed class GamePlayer
         if (Is("ppsspp") && IsStrongDevice) return new[] { "ppsspp_internal_resolution=960x544" };
         // PS2 (LRPS2): dùng BIOS do dự án tự viết đóng sẵn trong APK (assets/System/pcsx2/bios), vào game thẳng không qua màn hình BIOS
         // Tắt luồng VU1 riêng (MTVU): trên điện thoại nó làm chậm hẳn (đo trên Galaxy Note 9: màn hình tiêu đề 23 so với 150 khung/giây)
-        if (Is("pcsx2")) return new[] { "pcsx2_bios=" + Ps2BiosFile, "pcsx2_fastboot=enabled", "pcsx2_mtvu=disabled" };
+        // Dựng hình bằng phần mềm: trên Note 9 (Mali-G72) trận đấu 3D đạt 30-35 khung/giây, còn bộ dựng hình OpenGL của core
+        // chỉ 5-7 (OpenGL nhanh hơn ở phim và màn hình 2D; muốn thử thì ghi pcsx2_renderer=OpenGL vào Config/core-options.txt)
+        if (Is("pcsx2"))
+            return new[] { "pcsx2_bios=" + Ps2BiosFile, "pcsx2_fastboot=enabled", "pcsx2_mtvu=disabled", "pcsx2_renderer=Software (SW)" };
         return Array.Empty<string>();
     }
 

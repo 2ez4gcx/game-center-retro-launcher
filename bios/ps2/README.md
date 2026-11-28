@@ -9,13 +9,38 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 bằng BIOS này qua hết các phim mở đầu, logo, menu chính, màn chọn chế độ, cắt cảnh cốt truyện và trận đấu 3D ở chế độ trình
 diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
 
-**Trên Android (cùng ngày, `pcsx2_libretro_android.so` của buildbot libretro):**
-- Máy ảo x86_64: core nhận BIOS, game chạy 60 khung hình/giây và lên hình với `pcsx2_renderer=Software (SW)`. Bộ dựng hình
-  OpenGL không dùng được ở đó vì GL của máy ảo thiếu `GL_EXT_shader_io_blocks`.
-- Galaxy Note 9 (arm64, Mali-G72, OpenGL ES 3.2): bộ dựng hình OpenGL chạy, game lên hình, nhưng **chỉ đạt 10–22 khung
-  hình/giây trong các phim mở đầu (17–37% tốc độ)**, không nhanh hơn Play!. Sau khoảng 9 phút, lúc game sắp vào cảnh 3D đầu
-  tiên, core báo `microVU0: Unknown Micro VU opcode called (ffffffff)` rồi đứng (1 khung hình/giây, màn hình đen). Lỗi này
-  không xảy ra trên x86_64; chưa biết do bộ dịch mã arm64 của core hay do BIOS.
+**Trên Android (cùng ngày):**
+- Máy ảo x86_64 (`pcsx2_libretro_android.so` của buildbot libretro): core nhận BIOS, game chạy 60 khung hình/giây và lên
+  hình với `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
+  `GL_EXT_shader_io_blocks`.
+- Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
+  tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện, dựng hình phần
+  mềm, tắt MTVU (60 khung hình/giây là đủ tốc độ):
+
+  | Cảnh | Dựng hình phần mềm | OpenGL |
+  |---|---|---|
+  | Khởi động, logo | 65–95 | chưa đo riêng |
+  | Phim mở đầu | 14–24 | 26–38 |
+  | Màn hình tiêu đề | 50–60 | 60 trở lên |
+  | Trận đấu 3D | 28–35 | 5–7 trong app (17 trong trình chạy thử) |
+
+  Tức là chưa đủ tốc độ ở phim và trận đấu (khoảng 25–60%). Phim nghẽn ở bộ giải mã hình (IPU) của core; trận đấu nghẽn
+  ở bộ dựng hình (bản arm64 của bộ dựng hình phần mềm chạy mã C, chưa có mã dịch như bản x86).
+
+Ba việc đã làm để tới được mức này, đều tìm ra bằng cách chạy `test/runcore.c` dựng cho Android ngay trên Note 9 (qua
+`adb shell`, đo bằng `simpleperf`):
+1. **Kernel chạy trong RAM, vòng lặp rỗi ở 0x81FC0.** Bộ dịch mã arm64 của core chỉ tua vòng lặp rỗi nằm đúng ở 0x81FC0
+   (chỗ của kernel máy thật) và chỉ hoãn kiểm tra sự kiện cho mã trong RAM. Kernel chạy thẳng từ ROM với vòng lặp rỗi riêng
+   bị kiểm tra sự kiện khoảng 380 nghìn lần mỗi khung hình: mọi cảnh chỉ đạt 10–22 khung hình/giây.
+2. **Bản vá core 0001** (`android/lrps2`): lỗi đứng máy `microVU0: Unknown Micro VU opcode called (ffffffff)` ở cảnh 3D
+   đầu tiên là lỗi của bộ dịch mã arm64 của core, không phải của BIOS. Lệnh VLQI / VSQI / VLQD / VSQD ở chế độ COP2 gộp
+   địa chỉ từ hằng số của thanh ghi VI do một lệnh VIADDI dịch trước đó để lại. Cách khoanh vùng: chạy EE bằng trình
+   thông dịch thì hết lỗi, rồi cho từng nhóm lệnh quay về trình thông dịch cho tới khi còn đúng hai nhóm trên.
+3. **Bản vá core 0002**: trình điều khiển Mali có `GL_EXT_buffer_storage` nhưng bộ đệm ánh xạ thường trực (8–128 MB mỗi
+   cái) làm luồng phụ của nó sao chép bộ nhớ liên tục; chuyển sang `glBufferData` thì phim mở đầu trong app từ 10–16 lên
+   23–38 khung hình/giây. (Thử `glBufferSubData` thì Note 9 tự khởi động lại: không dùng.)
+
+Ngoài ra `pcsx2_mtvu=disabled`: bật MTVU thì màn hình tiêu đề chỉ 23 khung hình/giây thay vì 150 (dựng hình phần mềm).
 
 Hai lỗi lớn đã sửa trên đường tới đây: `SetGsCrt` phải lập trình SMODE1 / SYNCV thì bit FIELD của GS mới đổi (phim mới hiện);
 `SetVSyncFlag` chỉ được ghi cờ một lần rồi quên con trỏ (game đưa địa chỉ biến cục bộ, ghi mãi sẽ đè lên ngăn xếp luồng khác).
@@ -43,7 +68,7 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Phía IOP: khung RPC (gắn, gọi, trả kết quả), nhận lệnh khởi động lại | chạy được với game |
 | Phía IOP: khởi động lại bằng IOPRP của game (bộ nạp IRX, thủ tục vào SYSMEM / LOADCORE) | chạy được với game |
 | Module nền của BIOS: GCIOP (intrman, dmacman, heaplib, secrman), GCVBLANK (vblank), GCSIFINI | chạy được; secrman chỉ là bản giả báo thành công |
-| Hình ảnh, tiếng, tay cầm của game | chạy được trên máy tính; trên Note 9 chậm và đứng ở cảnh 3D đầu tiên |
+| Hình ảnh, tiếng, tay cầm của game | chạy được trên máy tính; trên Note 9 lên hình tới trận đấu 3D nhưng chưa đủ tốc độ (tiếng và tay cầm trên Note 9 chưa thử) |
 
 ## Nguồn tham khảo
 
@@ -73,3 +98,17 @@ không in những gì ghi ra cổng nối tiếp của EE). Chọn ROM bằng `p
 ```
 runcore <core.dll> <thư mục system> <thư mục save> <số khung> [game|-] [ảnh.bmp|-] "pcsx2_renderer=Software (SW)"
 ```
+
+## Thử trên điện thoại Android (không cần mở app)
+
+`test/runcore.c` dựng được cho Android bằng NDK và chạy qua `adb shell` trong `/data/local/tmp`, nên đo và gỡ lỗi được
+core trên máy thật mà không đụng tới màn hình:
+
+```
+<NDK>/toolchains/llvm/prebuilt/<máy>/bin/clang --target=aarch64-linux-android29 -O1 -I<thư mục chứa libretro.h>     -o runcore bios/ps2/test/runcore.c -ldl -lEGL -lGLESv3
+```
+
+Tham số thêm (đặt sau các thiết lập core): `fps=<N>` in tốc độ mỗi N khung hình; `save=<khung>:<file>` và `load=<file>`
+ghi / nạp trạng thái máy (để quay lại ngay trước chỗ lỗi thay vì chạy lại từ đầu); `shots=<N>` chụp hình mỗi N khung;
+`press=<nút>@<khung>` bấm nút; `gl=1` (chỉ Android) cấp cho core một ngữ cảnh OpenGL ES 3 không màn hình để thử bộ dựng
+hình OpenGL. Đo hồ sơ CPU: `simpleperf record -g -p <pid>` với core dựng kèm `-g`.
