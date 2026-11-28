@@ -52,6 +52,7 @@ static double g_sample_rate;
 static uint64_t g_audio_frames, g_video_frames;
 static struct timespec g_measure_start;
 static bool g_vm_pinned;
+static bool g_pin_core_threads;
 
 static void *sym(const char *name)
 {
@@ -109,7 +110,8 @@ Java_com_khuongdoan_gamecenter_player_CoreHooks_prepare(JNIEnv *env, jclass claz
     g_sample_rate = 0;
     g_audio_frames = g_video_frames = 0;
     g_measure_start.tv_sec = 0;
-    g_vm_pinned = false;
+    g_vm_pinned = needs_mask;   /* core PCSX2 không có luồng "PS2VM Thread" để tìm */
+    g_pin_core_threads = needs_mask;
     LOGI(set_java_vm != NULL ? "Da trao JavaVM cho core, chay qua lop boc GL" : "Core chay qua lop boc (mat na nut tay cam)");
     return JNI_TRUE;
 }
@@ -187,12 +189,13 @@ EXPORT void retro_set_video_refresh(video_refresh_t cb)
  * mạnh nhất của máy (big.LITTLE) và nâng độ ưu tiên, để bộ lập lịch không đẩy nó sang nhân tiết kiệm điện hay chen
  * luồng khác vào. Tắt bằng biến môi trường GAMECENTER_PIN_VM=0.
  */
-static void pin_vm_thread(void)
+/* Các nhân mạnh nhất của máy (tần số tối đa cao nhất). Trả về số nhân, 0 nếu máy không chia nhân lớn / nhỏ hoặc đã tắt
+ * việc ghim bằng biến môi trường GAMECENTER_PIN_VM=0. */
+static int big_cores(cpu_set_t *big)
 {
     const char *toggle = getenv("GAMECENTER_PIN_VM");
-    if (toggle != NULL && toggle[0] == '0') { g_vm_pinned = true; return; }
+    if (toggle != NULL && toggle[0] == '0') return 0;
 
-    /* Nhân mạnh nhất: tần số tối đa cao nhất */
     long best = 0, freq[64] = {0};
     int cpus = 0;
     for (; cpus < 64; cpus++) {
@@ -204,11 +207,32 @@ static void pin_vm_thread(void)
         fclose(f);
         if (freq[cpus] > best) best = freq[cpus];
     }
-    cpu_set_t big;
-    CPU_ZERO(&big);
+    CPU_ZERO(big);
     int count = 0;
-    for (int i = 0; i < cpus; i++) if (freq[i] == best) { CPU_SET(i, &big); count++; }
-    if (count == 0 || count == cpus) { g_vm_pinned = true; return; }   /* máy không có nhân lớn / nhỏ */
+    for (int i = 0; i < cpus; i++) if (freq[i] == best) { CPU_SET(i, big); count++; }
+    return (count == 0 || count == cpus) ? 0 : count;
+}
+
+/*
+ * LRPS2 chia việc cho vài luồng (EE, GS, các luồng dựng hình phần mềm) và không luồng nào chạy kín một nhân, nên bộ lập
+ * lịch hay đẩy chúng sang nhân tiết kiệm điện. Đo trên Galaxy Note 9: ghim cả nhóm vào 4 nhân mạnh thì phim mở đầu từ
+ * khoảng 20 lên 33-35 khung hình/giây. Ghim luồng đang gọi (luồng GL của frontend) TRƯỚC khi core khởi tạo: mọi luồng
+ * core tạo ra sau đó thừa hưởng tập nhân này.
+ */
+static void pin_calling_thread(void)
+{
+    cpu_set_t big;
+    int count = big_cores(&big);
+    if (count == 0) return;
+    int affinity = sched_setaffinity(0, sizeof(big), &big);
+    LOGI("Ghim luong cua core vao %d nhan manh: affinity=%d", count, affinity);
+}
+
+static void pin_vm_thread(void)
+{
+    cpu_set_t big;
+    int count = big_cores(&big);
+    if (count == 0) { g_vm_pinned = true; return; }
 
     DIR *dir = opendir("/proc/self/task");
     if (dir == NULL) return;
@@ -307,7 +331,12 @@ EXPORT void retro_set_input_state(input_state_t cb)
     if (f) f(proxy_input_state);
 }
 
-FORWARD_VOID(retro_init, (void), ())
+EXPORT void retro_init(void)
+{
+    if (g_pin_core_threads) pin_calling_thread();
+    void (*f)(void) = (void (*)(void))sym("retro_init");
+    if (f) f();
+}
 FORWARD_VOID(retro_deinit, (void), ())
 FORWARD(unsigned, retro_api_version, (void), (), 1)
 FORWARD_VOID(retro_get_system_info, (struct retro_system_info *info), (info))

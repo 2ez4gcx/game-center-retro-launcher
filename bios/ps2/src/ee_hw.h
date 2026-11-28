@@ -18,6 +18,17 @@
 
 #define INTC_VBLANK_START 2
 #define INTC_VBLANK_END 3
+#define INTC_TIMER3 12
+
+// Bộ đếm 3 của EE: kernel dùng làm đồng hồ hẹn giờ (đếm theo số dòng quét ngang)
+#define EE_T3_COUNT 0xB0001800u
+#define EE_T3_MODE 0xB0001810u
+#define EE_T3_COMP 0xB0001820u
+#define TIMER_CLOCK_HBLANK 0x003u
+#define TIMER_ENABLE 0x080u
+#define TIMER_COMPARE_IRQ 0x100u
+#define TIMER_COMPARE_FLAG 0x400u // ghi 1 để xóa
+#define TIMER_OVERFLOW_FLAG 0x800u
 
 // Thanh ghi đặc quyền của GS
 #define GS_SMODE1 0xB2000010u

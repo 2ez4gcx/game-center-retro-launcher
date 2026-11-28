@@ -15,17 +15,17 @@ diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
   ghi save được; "lưu chỗ đang chơi" lúc thoát và chơi tiếp đúng chỗ đều chạy. Hình dựng bằng `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
   `GL_EXT_shader_io_blocks`.
 - Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
-  tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện, dựng hình phần
-  mềm, tắt MTVU (60 khung hình/giây là đủ tốc độ):
+  tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện, tắt MTVU
+  (60 khung hình/giây là đủ tốc độ). Cột giữa là thiết lập app dùng: dựng hình phần mềm, các luồng ghim vào 4 nhân mạnh.
 
-  | Cảnh | Dựng hình phần mềm | OpenGL |
+  | Cảnh | Dựng hình phần mềm, ghim nhân mạnh | OpenGL (không ghim) |
   |---|---|---|
-  | Khởi động, logo | 65–95 | chưa đo riêng |
-  | Phim mở đầu | 14–24 | 26–38 |
-  | Màn hình tiêu đề | 50–60 | 60 trở lên |
-  | Trận đấu 3D | 28–35 | 5–7 trong app (17 trong trình chạy thử) |
+  | Khởi động, logo | 100–156 | chưa đo riêng |
+  | Phim mở đầu | 33–45 (không ghim: 14–24) | 26–38 |
+  | Màn hình tiêu đề | 50–60 trở lên | 60 trở lên |
+  | Trận đấu 3D | 33–37 (không ghim: 28–35) | 5–7 trong app (17 trong trình chạy thử) |
 
-  Tức là chưa đủ tốc độ ở phim và trận đấu (khoảng 25–60%). Phim nghẽn ở bộ giải mã hình (IPU) của core; trận đấu nghẽn
+  Tức là chưa đủ tốc độ ở phim và trận đấu (khoảng 55–75%). Phim nghẽn ở bộ giải mã hình (IPU) của core; trận đấu nghẽn
   ở bộ dựng hình (bản arm64 của bộ dựng hình phần mềm chạy mã C, chưa có mã dịch như bản x86).
 
 Ba việc đã làm để tới được mức này, đều tìm ra bằng cách chạy `test/runcore.c` dựng cho Android ngay trên Note 9 (qua
@@ -52,7 +52,7 @@ chạy được các bước đó, nhưng chưa biết mã ấy có dựa vào c
 
 Đã kiểm chứng (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026, Zig 0.17.1): `build.ps1` dựng ROM 4 MB từ mã trong `src/`;
 core báo `Bios Found: USA v01.00(28/11/2026) Console` và chạy mã ở đầu ROM. Chương trình tự thử (`src/ee_selftest.c`,
-chạy ở chế độ người dùng, chỉ gọi kernel qua syscall) đạt cả 21 phép kiểm: tạo / chạy / xóa luồng, giành quyền theo độ ưu tiên,
+chạy ở chế độ người dùng, chỉ gọi kernel qua syscall) đạt cả 28 phép kiểm: hẹn giờ, tạo / chạy / xóa luồng, giành quyền theo độ ưu tiên,
 semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương trình và syscall gọi từ trong hàm xử lý ngắt.
 
 | Phần | Tình trạng |
@@ -62,7 +62,9 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
 | Kernel EE: SetSyscall (game cài syscall riêng), thiết lập máy | chạy được |
 | Kernel EE: SIF (SifSetDma, SifSetDChain, SifSet/GetReg), bảng TLB (scratchpad, vùng soi gương RAM) | chạy được với game |
-| Kernel EE: hẹn giờ (alarm), LoadExecPS2 | chưa viết |
+| Kernel EE: hẹn giờ (SetAlarm / ReleaseAlarm, dùng bộ đếm 3 theo dòng quét ngang) | viết xong, tự thử đạt (7 phép kiểm) |
+| Kernel EE: LoadExecPS2 (chạy lại trình nạp với file ELF khác), ResetEE | viết xong; LoadExecPS2 thử bằng bản dựng `-DGC_TEST_LOADEXEC` (trình nạp tự gọi nó để nạp lại game), ResetEE chưa có game nào thử |
+| Kernel EE: bộ hẹn giờ theo chu kỳ CPU (SetCPUTimer), DECI2, chế độ PS1 | chỉ trả về 0 |
 | Trình nạp game (EELOAD): đọc ISO 9660, SYSTEM.CNF, nạp ELF, ExecPS2 | chạy được với đĩa Naruto (khởi động nhanh của PCSX2 nhận ra) |
 | Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
 | Phía IOP: nhận gói lệnh SIF, trả lời khởi tạo SIF / RPC | chạy được với game |

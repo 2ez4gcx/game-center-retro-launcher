@@ -889,6 +889,95 @@ static void sysDisableDmac(Frame* f)
 	setDmacMask(f, 0);
 }
 
+// ---- Hẹn giờ (alarm) ----
+// SetAlarm(time, func, arg): sau `time` dòng quét ngang, kernel gọi func(id, time, arg) trong ngữ cảnh ngắt, một lần.
+// Đồng hồ là bộ đếm 3 của EE (đếm dòng quét ngang, 16 bit, chạy liên tục); ngắt so sánh của nó báo lần hẹn gần nhất.
+
+#define MAX_ALARMS 64
+typedef struct
+{
+	u32 used;
+	u32 deadline; // giá trị bộ đếm (16 bit) lúc tới hẹn
+	u32 time;
+	u32 func;
+	u32 arg;
+	u32 gp;
+} Alarm;
+static Alarm g_alarms[MAX_ALARMS];
+
+// Đặt giá trị so sánh của bộ đếm vào lần hẹn gần nhất; không còn lần hẹn nào thì che ngắt của bộ đếm
+static void alarmProgram(void)
+{
+	u32 now = REG32(EE_T3_COUNT) & 0xFFFF;
+	u32 nearest = 0x10000;
+	for(u32 i = 0; i < MAX_ALARMS; i++)
+	{
+		if(!g_alarms[i].used) continue;
+		u32 left = (g_alarms[i].deadline - now) & 0xFFFF;
+		// Lần hẹn đã lỡ (bộ đếm vượt qua trong lúc đang xử lý) được coi là tới hẹn ngay
+		if(left >= 0x8000) left = 1;
+		if(left < nearest) nearest = left;
+	}
+	u32 masked = !(REG32(EE_INTC_MASK) & (1u << INTC_TIMER3));
+	if(nearest == 0x10000)
+	{
+		if(!masked) REG32(EE_INTC_MASK) = 1u << INTC_TIMER3;
+		return;
+	}
+	if(nearest == 0) nearest = 1;
+	REG32(EE_T3_COMP) = (now + nearest) & 0xFFFF;
+	if(masked) REG32(EE_INTC_MASK) = 1u << INTC_TIMER3;
+}
+
+static void sysSetAlarm(Frame* f)
+{
+	u32 time = ARG(f, 0) & 0xFFFF;
+	for(u32 i = 0; i < MAX_ALARMS; i++)
+	{
+		Alarm* a = &g_alarms[i];
+		if(a->used) continue;
+		a->used = 1;
+		a->time = time;
+		a->deadline = ((REG32(EE_T3_COUNT) & 0xFFFF) + (time ? time : 1)) & 0xFFFF;
+		a->func = ARG(f, 1);
+		a->arg = ARG(f, 2);
+		a->gp = f->gpr[REG_GP].w[0];
+		alarmProgram();
+		setResult(f, (s32)i);
+		return;
+	}
+	setResult(f, -1);
+}
+
+static void sysReleaseAlarm(Frame* f)
+{
+	u32 id = ARG(f, 0);
+	if(id >= MAX_ALARMS || !g_alarms[id].used)
+	{
+		setResult(f, -1);
+		return;
+	}
+	g_alarms[id].used = 0;
+	alarmProgram();
+	setResult(f, 0);
+}
+
+// Ngắt của bộ đếm 3: gọi hàm của mọi lần hẹn đã tới
+static void alarmInterrupt(void)
+{
+	REG32(EE_T3_MODE) = TIMER_CLOCK_HBLANK | TIMER_ENABLE | TIMER_COMPARE_IRQ | TIMER_COMPARE_FLAG | TIMER_OVERFLOW_FLAG;
+	u32 now = REG32(EE_T3_COUNT) & 0xFFFF;
+	for(u32 i = 0; i < MAX_ALARMS; i++)
+	{
+		Alarm* a = &g_alarms[i];
+		if(!a->used || ((now - a->deadline) & 0xFFFF) >= 0x8000) continue;
+		// Giải phóng trước khi gọi: hàm của game được phép đặt lại chính lần hẹn này
+		a->used = 0;
+		ee_call_user3(a->func, i, a->time, a->gp, a->arg);
+	}
+	alarmProgram();
+}
+
 // Gọi lần lượt các hàm của game cho một nguyên nhân ngắt; hàm trả về -1 thì dừng chuỗi
 static void runHandlers(Handler* h, u32 cause)
 {
@@ -1103,6 +1192,12 @@ static void doInterrupt(u32 cause)
 					bootPrint("\n");
 				}
 #endif
+			}
+			// Bộ đếm 3 là đồng hồ hẹn giờ của kernel
+			if(line == INTC_TIMER3)
+			{
+				alarmInterrupt();
+				continue;
 			}
 			// Ngắt mà game chưa bật thì chỉ kernel dùng
 			if(!(g_intcEnabled & (1u << line))) continue;
@@ -1481,30 +1576,10 @@ static void sysSifGetReg(Frame* f)
 
 // ExecPS2(entry, gp, argc, argv): bỏ hết luồng, semaphore và hàm xử lý ngắt của chương trình cũ,
 // rồi chạy chương trình mới trong luồng chính.
-static void sysExecPS2(Frame* f)
+// Bỏ mọi thứ chương trình đang chạy đã tạo (luồng khác, semaphore, hàm xử lý ngắt, syscall tự cài, lần hẹn giờ)
+// trước khi chạy chương trình mới
+static void dropProgramState(void)
 {
-	u32 entry = ARG(f, 0);
-	u32 gp = ARG(f, 1);
-	s32 argc = (s32)ARG(f, 2);
-	const u32* argv = (const u32*)ARG(f, 3);
-
-	// Chép tham số trước khi đụng tới bộ nhớ của chương trình cũ
-	u32 used = 0;
-	if(argc > EXEC_MAX_ARGS) argc = EXEC_MAX_ARGS;
-	if(argc < 0 || !argv) argc = 0;
-	g_execArgc = 0;
-	for(s32 i = 0; i < argc; i++)
-	{
-		const char* text = (const char*)argv[i];
-		u32 length = 0;
-		while(text[length]) length++;
-		if(used + length + 1 > sizeof(g_execArgText)) break;
-		g_execArgOffsets[i] = used;
-		for(u32 j = 0; j <= length; j++) g_execArgText[used + j] = text[j];
-		used += length + 1;
-		g_execArgc++;
-	}
-
 	for(u32 id = 2; id < MAX_THREADS; id++)
 	{
 		Thread* t = &g_threads[id];
@@ -1514,6 +1589,7 @@ static void sysExecPS2(Frame* f)
 	}
 	for(u32 id = 0; id < MAX_SEMAS; id++) g_semas[id].used = 0;
 	for(u32 id = 0; id < MAX_HANDLERS; id++) g_handlers[id].used = 0;
+	for(u32 id = 0; id < MAX_ALARMS; id++) g_alarms[id].used = 0;
 	for(u32 i = 0; i < 0x100; i++) g_customSyscalls[i] = 0;
 	for(u32 i = 0; i < 16; i++) g_intcHandlers[i] = g_dmacHandlers[i] = 0;
 	REG32(EE_INTC_MASK) = REG32(EE_INTC_MASK);
@@ -1521,6 +1597,81 @@ static void sysExecPS2(Frame* f)
 	REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT) & 0xFFFF0000u;
 	g_vsyncFlag1 = g_vsyncFlag2 = 0;
 	g_intcEnabled = 0;
+}
+
+// Chép tham số dòng lệnh vào vùng nhớ của kernel; `first` (nếu có) đứng trước các tham số của nơi gọi
+static void copyExecArgs(const char* first, s32 argc, const u32* argv)
+{
+	u32 used = 0;
+	if(argc > EXEC_MAX_ARGS - 2) argc = EXEC_MAX_ARGS - 2;
+	if(argc < 0 || !argv) argc = 0;
+	g_execArgc = 0;
+	for(s32 i = first ? -1 : 0; i < argc; i++)
+	{
+		const char* text = i < 0 ? first : (const char*)argv[i];
+		u32 length = 0;
+		while(text[length]) length++;
+		if(used + length + 1 > sizeof(g_execArgText)) break;
+		g_execArgOffsets[g_execArgc] = used;
+		for(u32 j = 0; j <= length; j++) g_execArgText[used + j] = text[j];
+		used += length + 1;
+		g_execArgc++;
+	}
+}
+
+static void loadEeload(void);
+#define EELOAD_ADDRESS 0x00082000u
+#define EELOAD_AREA 0x20000u
+
+// LoadExecPS2(file, argc, argv): bỏ chương trình đang chạy, nạp và chạy file ELF khác trên đĩa.
+// Kernel chạy lại trình nạp game (EELOAD) với dòng lệnh "EELOAD <file> <tham số...>".
+static u32 g_loadArgv[EXEC_MAX_ARGS];
+static char g_loadFile[128];
+static char g_loaderName[] = "EELOAD";
+static void sysLoadExecPS2(Frame* f)
+{
+	const char* file = (const char*)ARG(f, 0);
+	u32 length = 0;
+	while(file[length] && length + 1 < sizeof(g_loadFile))
+	{
+		g_loadFile[length] = file[length];
+		length++;
+	}
+	g_loadFile[length] = 0;
+	// Chép tham số trước khi đụng tới bộ nhớ của chương trình cũ
+	copyExecArgs(g_loadFile, (s32)ARG(f, 1), (const u32*)ARG(f, 2));
+	dropProgramState();
+	loadEeload();
+
+	// Trình nạp chạy ở chế độ người dùng nên con trỏ đưa cho nó phải là địa chỉ vùng thấp của cùng bộ nhớ đó
+	g_loadArgv[0] = (u32)g_loaderName & 0x1FFFFFFFu;
+	for(s32 i = 0; i < g_execArgc; i++) g_loadArgv[1 + i] = (u32)(g_execArgText + g_execArgOffsets[i]) & 0x1FFFFFFFu;
+	Thread* t = g_current;
+	unready(t);
+	t->func = EELOAD_ADDRESS;
+	t->gp = 0;
+	t->stack = 0x000F0000u;
+	t->stackSize = 0x10000;
+	t->initPriority = 1;
+	resetThread(t, (u32)g_execArgc + 1);
+	setReg(&t->frame, REG_A1, (u32)g_loadArgv & 0x1FFFFFFFu);
+	makeReady(t);
+	bootPrint("kernel: LoadExecPS2 ");
+	bootPrint(g_loadFile);
+	bootPrint("\n");
+}
+
+static void sysExecPS2(Frame* f)
+{
+	u32 entry = ARG(f, 0);
+	u32 gp = ARG(f, 1);
+	s32 argc = (s32)ARG(f, 2);
+	const u32* argv = (const u32*)ARG(f, 3);
+
+	// Chép tham số trước khi đụng tới bộ nhớ của chương trình cũ
+	copyExecArgs(0, argc, argv);
+
+	dropProgramState();
 
 	// Luồng đang gọi trở thành luồng chính của chương trình mới, ưu tiên cao nhất.
 	// Ngăn xếp tạm ở cuối RAM; crt0 của game sẽ khai báo ngăn xếp thật qua InitMainThread.
@@ -1539,13 +1690,62 @@ static void sysExecPS2(Frame* f)
 	bootPrint("\n");
 }
 
+// ---- Các syscall nhỏ còn lại ----
+
+// ResetEE(mask): đưa các khối phần cứng của EE về trạng thái đầu. Bit: 0 DMAC, 1 VU1, 2 VIF1, 3 GIF, 4 VU0, 5 VIF0, 6 IPU.
+static void sysResetEE(Frame* f)
+{
+	u32 mask = ARG(f, 0);
+	if(mask & 0x01)
+	{
+		// Dừng mọi kênh DMA và xóa cờ ngắt của chúng; giữ bộ điều khiển bật
+		static const u32 channels[] = {0xB0008000u, 0xB0009000u, 0xB000A000u, 0xB000B000u, 0xB000B400u,
+		                               0xB000C000u, 0xB000C400u, 0xB000C800u, 0xB000D000u, 0xB000D400u};
+		for(u32 i = 0; i < sizeof(channels) / 4; i++) REG32(channels[i]) = 0;
+		REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT) & 0xFFFFu;
+		REG32(EE_D_CTRL) = 1;
+	}
+	if(mask & 0x04) REG32(0xB0003C10u) = 1; // VIF1_FBRST: khởi động lại
+	if(mask & 0x08) REG32(0xB0003000u) = 1; // GIF_CTRL: khởi động lại
+	if(mask & 0x20) REG32(0xB0003810u) = 1; // VIF0_FBRST
+	if(mask & 0x40) REG32(0xB0002010u) = 0x40000000u; // IPU_CTRL: khởi động lại
+	setResult(f, 0);
+}
+
+static u8 g_osdConfig2[16];
+static void sysSetOsdConfigParam2(Frame* f)
+{
+	const u8* from = (const u8*)ARG(f, 0);
+	u32 size = ARG(f, 1), offset = ARG(f, 2);
+	for(u32 i = 0; i < size && offset + i < sizeof(g_osdConfig2); i++) g_osdConfig2[offset + i] = from[i];
+	setResult(f, 0);
+}
+
+static void sysGetOsdConfigParam2(Frame* f)
+{
+	u8* to = (u8*)ARG(f, 0);
+	u32 size = ARG(f, 1), offset = ARG(f, 2);
+	for(u32 i = 0; i < size; i++) to[i] = offset + i < sizeof(g_osdConfig2) ? g_osdConfig2[offset + i] : 0;
+	setResult(f, 0);
+}
+
+// Các syscall không có việc gì để làm trong BIOS này: bật / tắt đổi luồng (kernel không đổi luồng giữa chừng một
+// syscall), cấu hình CPU, bộ hẹn giờ theo chu kỳ CPU (chỉ thư viện đo thời gian chạy dùng), in ra cổng gỡ lỗi,
+// giao thức gỡ lỗi DECI2, chế độ PS1
+static void sysNothing(Frame* f)
+{
+	setResult(f, 0);
+}
+
 // ---- Bảng syscall ----
 
 typedef void (*SyscallFn)(Frame*);
 
 static const SyscallFn g_syscalls[0x80] = {
+    [0x01] = sysResetEE,
     [0x02] = sysSetGsCrt,
     [0x04] = sysExit,
+    [0x06] = sysLoadExecPS2,
     [0x07] = sysExecPS2,
     [0x10] = sysAddIntcHandler,
     [0x11] = sysRemoveIntcHandler,
@@ -1555,10 +1755,16 @@ static const SyscallFn g_syscalls[0x80] = {
     [0x15] = sysDisableIntc,
     [0x16] = sysEnableDmac,
     [0x17] = sysDisableDmac,
+    [0x18] = sysSetAlarm,
+    [0x19] = sysReleaseAlarm,
     [0x1A] = sysEnableIntc,
     [0x1B] = sysDisableIntc,
     [0x1C] = sysEnableDmac,
     [0x1D] = sysDisableDmac,
+    [0x1E] = sysSetAlarm,
+    [0x1F] = sysReleaseAlarm,
+    [0x27] = sysNothing,
+    [0x28] = sysNothing,
     [0x20] = sysCreateThread,
     [0x21] = sysDeleteThread,
     [0x22] = sysStartThread,
@@ -1596,19 +1802,30 @@ static const SyscallFn g_syscalls[0x80] = {
     [0x46] = sysPollSema,
     [0x47] = sysReferSemaStatus,
     [0x48] = sysReferSemaStatus,
+    [0x49] = sysDeleteSema,
     [0x4A] = sysSetOsdConfigParam,
     [0x4B] = sysGetOsdConfigParam,
     [0x64] = sysFlushCache,
+    [0x66] = sysNothing,
+    [0x67] = sysNothing,
     [0x68] = sysFlushCache,
+    [0x6A] = sysNothing,
+    [0x6B] = sysNothing,
+    [0x6C] = sysSetOsdConfigParam2,
+    [0x6D] = sysGetOsdConfigParam2,
     [0x70] = sysGsGetIMR,
     [0x71] = sysGsPutIMR,
+    [0x72] = sysGsPutIMR,
     [0x73] = sysSetVSyncFlag,
     [0x74] = sysSetSyscall,
+    [0x75] = sysNothing,
     [0x76] = sysSifDmaStat,
     [0x77] = sysSifSetDma,
     [0x78] = sysSifSetDChain,
     [0x79] = sysSifSetReg,
     [0x7A] = sysSifGetReg,
+    [0x7C] = sysNothing,
+    [0x7D] = sysNothing,
     [0x7E] = sysMachineType,
     [0x7F] = sysGetMemorySize,
 };
@@ -1837,8 +2054,21 @@ static const u8* romFind(const char* name, u32* size)
 	return 0;
 }
 
-#define EELOAD_ADDRESS 0x00082000u
-#define EELOAD_AREA 0x20000u
+// Trình nạp game: chép từ ROM vào RAM ở 0x82000
+static void loadEeload(void)
+{
+	u32 loaderSize = 0;
+	const u8* loader = romFind("EELOAD", &loaderSize);
+	if(!loader || loaderSize > EELOAD_AREA)
+	{
+		bootPrint("kernel: khong co EELOAD trong ROM\n");
+		for(;;)
+		{
+		}
+	}
+	u8* loaderRam = (u8*)(0x80000000u + EELOAD_ADDRESS);
+	for(u32 i = 0; i < EELOAD_AREA; i++) loaderRam[i] = i < loaderSize ? loader[i] : 0;
+}
 
 void ee_kernel_start(void)
 {
@@ -1891,18 +2121,10 @@ void ee_kernel_start(void)
 	idle->frame.status = SR_IDLE;
 	makeReady(idle);
 
-	// Trình nạp game: chép từ ROM vào RAM ở 0x82000
-	u32 loaderSize = 0;
-	const u8* loader = romFind("EELOAD", &loaderSize);
-	if(!loader || loaderSize > EELOAD_AREA)
-	{
-		bootPrint("kernel: khong co EELOAD trong ROM\n");
-		for(;;)
-		{
-		}
-	}
-	u8* loaderRam = (u8*)(0x80000000u + EELOAD_ADDRESS);
-	for(u32 i = 0; i < EELOAD_AREA; i++) loaderRam[i] = i < loaderSize ? loader[i] : 0;
+	loadEeload();
+	// Bộ đếm 3 chạy liên tục theo dòng quét ngang: đồng hồ của các lần hẹn giờ (ngắt của nó còn che cho tới lần hẹn đầu)
+	REG32(EE_T3_COUNT) = 0;
+	REG32(EE_T3_MODE) = TIMER_CLOCK_HBLANK | TIMER_ENABLE | TIMER_COMPARE_IRQ | TIMER_COMPARE_FLAG | TIMER_OVERFLOW_FLAG;
 
 	// Luồng chính (id 1): chạy trình nạp game ở chế độ người dùng
 	Thread* mainThread = &g_threads[1];

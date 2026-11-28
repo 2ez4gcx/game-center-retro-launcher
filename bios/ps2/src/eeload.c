@@ -10,7 +10,7 @@
 // Tên chương trình mặc định. Phải là "rom0:OSDSYS", nằm ở địa chỉ chia hết cho 8 trong vùng của trình nạp:
 // chế độ khởi động nhanh của lõi giả lập tìm chuỗi này và ghi tên file ELF của game đè lên.
 static char g_program[256] __attribute__((aligned(8))) = "rom0:OSDSYS";
-static char* g_argv[2];
+static char* g_argv[16];
 static u8 g_sector[SECTOR] __attribute__((aligned(16)));
 
 typedef struct
@@ -215,7 +215,8 @@ static int sameText(const char* a, const char* b)
 void eeload_main(s32 argc, char** argv)
 {
 	bootPrint("EELOAD: bat dau\n");
-	ee_selftest_main();
+	// Lần chạy đầu sau khi bật máy (không có tham số) thì tự thử kernel trước; các lần sau là do LoadExecPS2 gọi lại
+	if(argc < 2) ee_selftest_main();
 
 	const char* program = (argc >= 2) ? argv[1] : g_program;
 	if(sameText(program, "rom0:OSDSYS"))
@@ -246,7 +247,14 @@ void eeload_main(s32 argc, char** argv)
 	bootPrint("EELOAD: chay game tai ");
 	bootPrintHex(entry);
 	bootPrint("\n");
+#ifdef GC_TEST_LOADEXEC
+	// Thử LoadExecPS2: lần chạy đầu không chạy game ngay mà nhờ kernel nạp lại chính file đó
+	if(argc < 2) ee_sys(0x06, (u32)program, 0, 0, 0);
+#endif
+	// Chương trình nhận tên file của nó rồi tới các tham số mà LoadExecPS2 chuyển tiếp
+	s32 count = 1;
 	g_argv[0] = (char*)program;
-	ee_sys(0x64, 0, 0, 0, 0);                   // FlushCache
-	ee_sys(0x07, entry, 0, 1, (u32)g_argv);     // ExecPS2(entry, gp, argc, argv)
+	for(s32 i = 2; i < argc && count < (s32)(sizeof(g_argv) / sizeof(g_argv[0])); i++) g_argv[count++] = argv[i];
+	ee_sys(0x64, 0, 0, 0, 0);                         // FlushCache
+	ee_sys(0x07, entry, 0, (u32)count, (u32)g_argv); // ExecPS2(entry, gp, argc, argv)
 }

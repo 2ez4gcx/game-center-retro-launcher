@@ -168,6 +168,40 @@ ee_call_user:
 	jr	$ra
 	addiu	$sp, $sp, 32
 
+# s32 ee_call_user3(func, arg0, arg1, gp, arg2): như ee_call_user nhưng hàm của game nhận ba tham số (hàm hẹn giờ).
+	.globl ee_call_user3
+ee_call_user3:
+	lw	$t2, 16($sp)            # tham số thứ năm nằm trên ngăn xếp của nơi gọi
+	addiu	$sp, $sp, -32
+	sw	$ra, 28($sp)
+	sw	$s0, 24($sp)
+	sw	$s1, 20($sp)
+	sw	$gp, 16($sp)
+	move	$s1, $sp
+	mfc0	$s0, $12
+	lui	$t0, 0xfffe
+	ori	$t0, $t0, 0xffe4        # xóa EIE, KSU, EXL, IE
+	and	$t0, $s0, $t0
+	mtc0	$t0, $12
+	srl	$t1, $sp, 4
+	sll	$sp, $t1, 4
+	addiu	$sp, $sp, -32
+	move	$t9, $a0
+	move	$a0, $a1
+	move	$a1, $a2
+	move	$gp, $a3
+	move	$a2, $t2
+	jalr	$t9
+	nop
+	mtc0	$s0, $12
+	move	$sp, $s1
+	lw	$gp, 16($sp)
+	lw	$s1, 20($sp)
+	lw	$s0, 24($sp)
+	lw	$ra, 28($sp)
+	jr	$ra
+	addiu	$sp, $sp, 32
+
 # void ee_call_frame(func, frame): kernel gọi một hàm syscall do game cài bằng SetSyscall.
 # Tham số lấy nguyên 128 bit từ khung của nơi gọi ($a0-$a3, $t0-$t3, $gp); kết quả $v0 ghi lại vào khung.
 	.globl ee_call_frame

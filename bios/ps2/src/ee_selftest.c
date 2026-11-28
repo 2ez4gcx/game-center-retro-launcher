@@ -68,6 +68,16 @@ static s32 onVblank(u32 cause, u32 arg)
 	return 0;
 }
 
+// Hàm hẹn giờ: chạy trong kernel khi tới hẹn, nhận (id, thời gian đã hẹn, tham số)
+static volatile s32 g_alarmCalls, g_alarmId, g_alarmTime;
+static void onAlarm(s32 id, u32 time, u32 arg)
+{
+	g_alarmCalls++;
+	g_alarmId = id;
+	g_alarmTime = (s32)time;
+	ee_sys(-0x43, arg, 0, 0, 0); // iSignalSema
+}
+
 s32 ee_selftest_main(void)
 {
 	bootPrint("selftest: bat dau\n");
@@ -107,6 +117,18 @@ s32 ee_selftest_main(void)
 	check("so lan ngat quet doc sau 5 lan cho", g_vblankCount, 5);
 	check("DisableIntc", ee_sys(0x15, INTC_VBLANK_START, 0, 0, 0), 1);
 	check("RemoveIntcHandler", ee_sys(0x11, INTC_VBLANK_START, (u32)handlerId, 0, 0), 0);
+
+	// Hẹn giờ: 100 dòng quét ngang (chưa tới nửa khung hình); hàm hẹn giờ báo semaphore cho luồng chính
+	s32 alarmId = ee_sys(0x18, 100, (u32)onAlarm, (u32)g_semaVblank, 0);
+	check("SetAlarm", alarmId >= 0, 1);
+	ee_sys(0x44, (u32)g_semaVblank, 0, 0, 0);
+	check("ham hen gio duoc goi mot lan", g_alarmCalls, 1);
+	check("ham hen gio nhan dung id", g_alarmId == alarmId, 1);
+	check("ham hen gio nhan dung thoi gian", g_alarmTime, 100);
+	check("ReleaseAlarm lan hen da xong", ee_sys(0x19, (u32)alarmId, 0, 0, 0), -1);
+	alarmId = ee_sys(0x18, 30000, (u32)onAlarm, (u32)g_semaVblank, 0);
+	check("ReleaseAlarm lan hen chua toi", ee_sys(0x19, (u32)alarmId, 0, 0, 0), 0);
+	check("ham hen gio khong bi goi them", g_alarmCalls, 1);
 
 	bootPrint(g_failures ? "selftest: CO LOI\n" : "selftest: XONG\n");
 	return g_failures;
