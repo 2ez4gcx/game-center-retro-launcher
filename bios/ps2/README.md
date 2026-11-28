@@ -12,7 +12,9 @@ diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
 **Trên Android (cùng ngày):**
 - Máy ảo x86_64 (`pcsx2_libretro_android.so` của buildbot libretro), chạy trong app với thiết lập mặc định: game đạt 99–100%
   tốc độ (đo theo tiếng) tới cả trận đấu 3D tự chơi; nút cảm ứng điều khiển được menu và trận đấu; game định dạng thẻ nhớ và
-  ghi save được; "lưu chỗ đang chơi" lúc thoát và chơi tiếp đúng chỗ đều chạy. Hình dựng bằng `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
+  ghi save được; "lưu chỗ đang chơi" lúc thoát và chơi tiếp đúng chỗ đều chạy. Mở lại app thì game vẫn thấy dữ liệu của nó trên thẻ nhớ
+  (file thẻ có thư mục `BASLUS-21575NARUTO2`); cần analog điều khiển được nhân vật; bấm ngẫu nhiên 4 phút liền thì đánh xong một
+  trận và sang trận kế ở màn khác, không sập, tốc độ giữ 99–100%. Hình dựng bằng `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
   `GL_EXT_shader_io_blocks`.
 - Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
   tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện, tắt MTVU
