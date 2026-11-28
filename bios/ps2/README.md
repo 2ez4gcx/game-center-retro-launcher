@@ -5,10 +5,10 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 ## Tình trạng
 
-BIOS đã nạp được file ELF của game từ đĩa; game chạy hết phần khởi tạo kernel và SIF. **Chưa chạy được game, chưa có hình**:
-game (Naruto Ultimate Ninja 2) gọi xong hai dịch vụ ổ đĩa rồi ra lệnh khởi động lại IOP bằng `cdrom0:MODULESIOPRP310.IMG`,
-và BIOS chưa làm được việc đó. File IOPRP của game thiếu các module nền (INTRMAN, DMACMAN, TIMRMAN, HEAPLIB, và không có
-IOPBTCONF), nên BIOS phải tự có chúng, khớp đúng từng hàm với SYSMEM / LOADCORE / THREADMAN của game.
+BIOS đã đưa được game (Naruto Ultimate Ninja 2) vào vòng lặp chính: nạp ELF từ đĩa, khởi tạo kernel và SIF, khởi động lại IOP
+bằng ảnh `IOPRP310.IMG` của game, để game nạp 9 module riêng (tay cầm, thẻ nhớ, âm thanh). Game chạy khoảng 17 luồng và gửi
+dữ liệu vẽ mỗi khung hình. **Nhưng màn hình vẫn đen**: core xuất khung 640x448 toàn màu đen suốt 12000 khung đã thử; chưa
+biết nguyên nhân (nghi phần phát phim mở đầu chờ dữ liệu, hoặc thiết lập hiển thị của GS). Chưa thử trên Android.
 
 Điều đã thấy khi chạy game: thư viện trong game tự cài syscall riêng bằng SetSyscall, chép mã kernel của nó vào
 0x80075000 và 0x80076000 (hẹn giờ, TLB) và 0x28 byte vào 0x82000, rồi dò bộ nhớ kernel để tìm bảng syscall. Kernel này đã
@@ -31,7 +31,16 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
 | Phía IOP: nhận gói lệnh SIF, trả lời khởi tạo SIF / RPC | chạy được với game |
 | Phía IOP: khung RPC (gắn, gọi, trả kết quả), nhận lệnh khởi động lại | chạy được với game |
-| Phía IOP: khởi động lại bằng IOPRP của game; module nền trong ROM (INTRMAN, DMACMAN, TIMRMAN, HEAPLIB, VBLANK, IOPBTCONF) | chưa viết |
+| Phía IOP: khởi động lại bằng IOPRP của game (bộ nạp IRX, thủ tục vào SYSMEM / LOADCORE) | chạy được với game |
+| Module nền của BIOS: GCIOP (intrman, dmacman, heaplib, secrman), GCVBLANK (vblank), GCSIFINI | chạy được; secrman chỉ là bản giả báo thành công |
+| Hình ảnh của game | chưa có: khung hình đen |
+
+## Nguồn tham khảo
+
+Giao diện nhị phân giữa các module IOP (số thứ tự hàm của từng thư viện, bố cục struct, thủ tục khởi động vào SYSMEM và
+LOADCORE, bố cục khung ngữ cảnh mà THREADMAN dùng) lấy từ tài liệu và mã nguồn mở của dự án ps2sdk (giấy phép AFL 2.0).
+Mã trong thư mục này viết lại từ đầu, không chép mã của ps2sdk hay của Sony. Phần cứng giả lập đối chiếu với nguồn core
+PCSX2 (libretro, GPL).
 
 ## Dựng
 

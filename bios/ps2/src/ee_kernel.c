@@ -117,6 +117,7 @@ static u32 g_intcEnabled; // các ngắt INTC mà game đã bật bằng EnableI
 #define KERNEL_INTC (1u << INTC_VBLANK_START) // ngắt kernel luôn nhận (nhịp tim gỡ lỗi)
 static u32 g_unknownLogged[8];
 static u32 g_osdConfig = 0x00010000; // thiết lập của máy: ngôn ngữ tiếng Anh, màn hình 4:3
+static u32 g_syscallCount[0x100]; // thống kê gỡ lỗi: số lần gọi từng syscall
 static u32 g_customSyscalls[0x100]; // hàm do game cài bằng SetSyscall, 0 = không có
 static u8 g_idleStack[1024] __attribute__((aligned(16)));
 
@@ -858,8 +859,25 @@ static void doInterrupt(u32 cause)
 			if(line == INTC_VBLANK_START)
 			{
 				// Nhịp tim để gỡ lỗi: mỗi 60 lần quét dọc in vị trí luồng đang chạy (chỉ 20 lần đầu)
-				static u32 beats, printed;
-				if(++beats % 60 == 0 && printed < 20)
+				static u32 beats, printed, reports;
+				beats++;
+				// Thống kê gỡ lỗi: cứ 600 lần quét dọc in số lần gọi từng syscall trong quãng đó (6 lần đầu)
+				if(beats % 600 == 0 && reports < 6)
+				{
+					reports++;
+					bootPrint("kernel: thong ke syscall:");
+					for(u32 i = 0; i < 0x100; i++)
+					{
+						if(!g_syscallCount[i]) continue;
+						bootPrint(" ");
+						bootPrintHex(i);
+						bootPrint("x");
+						bootPrintDec((s32)g_syscallCount[i]);
+						g_syscallCount[i] = 0;
+					}
+					bootPrint("\n");
+				}
+				if(beats % 60 == 0 && printed < 20)
 				{
 					printed++;
 					bootPrint("kernel: nhip, luong ");
@@ -1276,6 +1294,7 @@ static void doSyscall(Frame* f)
 	// Số hiệu nằm ở $v1; bản gọi từ trong hàm xử lý ngắt (tên có chữ i ở đầu) dùng số âm
 	s32 number = (s32)f->gpr[REG_V1].w[0];
 	if(number < 0) number = -number;
+	g_syscallCount[number & 0xFF]++;
 	if(number < 0x100 && g_customSyscalls[number])
 	{
 		// Ghi lại vài chục lần gọi đầu để biết thư viện trong game dùng các syscall tự cài ra sao
