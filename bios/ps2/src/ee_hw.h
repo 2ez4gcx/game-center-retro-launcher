@@ -30,3 +30,18 @@
 #define EE_IOP_LOG (EE_IOP_RAM + 0x10000u)
 #define IOP_LOG_MAGIC 0x47434C47u
 #define IOP_LOG_SIZE 0xFF8u
+
+// DMA của EE: kênh 5 (SIF0, nhận từ IOP) và kênh 6 (SIF1, gửi sang IOP)
+#define EE_D5_CHCR 0xB000C000u
+#define EE_D5_QWC 0xB000C020u
+#define EE_D6_CHCR 0xB000C400u
+#define EE_D6_QWC 0xB000C420u
+#define EE_D6_TADR 0xB000C430u
+#define EE_D_CTRL 0xB000E000u
+#define DMA_CHCR_START 0x100u
+
+// Thanh ghi SIF dùng chung giữa EE và IOP
+#define EE_SIF_MSCOM 0xB000F200u // EE ghi, IOP đọc
+#define EE_SIF_SMCOM 0xB000F210u // IOP ghi, EE đọc
+#define EE_SIF_MSFLG 0xB000F220u // EE ghi 1 để bật bit, IOP ghi 1 để tắt
+#define EE_SIF_SMFLG 0xB000F230u // IOP ghi 1 để bật bit, EE ghi 1 để tắt

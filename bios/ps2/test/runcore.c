@@ -181,6 +181,21 @@ int main(int argc, char** argv)
 	printf("== da chay %ld khung, core goi video %ld lan, khung cuoi %ux%u\n", g_frames, g_videoFrames, g_width, g_height);
 	fflush(stdout);
 	if(bmp) saveBmp(bmp);
+	// Tham số "dump=<địa chỉ hex>:<số từ>": in các từ 32 bit trong RAM của EE sau khi chạy xong
+	for(int i = 0; i < g_optCount && g_ram; i++)
+	{
+		if(strncmp(g_opts[i], "dump=", 5)) continue;
+		char* end;
+		unsigned long address = strtoul(g_opts[i] + 5, &end, 16) & 0x1FFFFFC;
+		unsigned long words = (*end == ':') ? strtoul(end + 1, NULL, 0) : 16;
+		for(unsigned long w = 0; w < words; w++)
+		{
+			if(w % 8 == 0) printf("%s%08lx:", w ? "\n" : "", address + w * 4);
+			printf(" %08x", *(uint32_t*)(g_ram + address + w * 4));
+		}
+		printf("\n");
+	}
+	fflush(stdout);
 	// Thoát thẳng: không cần dọn core cho một lần chạy thử
 	TerminateProcess(GetCurrentProcess(), 0);
 	return 0;

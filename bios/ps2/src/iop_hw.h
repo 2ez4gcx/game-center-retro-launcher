@@ -28,3 +28,31 @@ typedef int s32;
 #define IOP_LOG_ADDR 0xA0010000u
 #define IOP_LOG_MAGIC 0x47434C47u
 #define IOP_LOG_SIZE 0xFF8u
+
+// Thanh ghi SIF dùng chung với EE, nhìn từ phía IOP
+#define IOP_SIF_MSCOM 0xBD000000u // EE ghi, IOP đọc
+#define IOP_SIF_SMCOM 0xBD000010u // IOP ghi, EE đọc
+#define IOP_SIF_MSFLG 0xBD000020u // IOP ghi 1 để tắt bit
+#define IOP_SIF_SMFLG 0xBD000030u // IOP ghi 1 để bật bit
+
+// DMA kênh 10 của IOP (SIF1): nhận dữ liệu từ EE; địa chỉ ghi do tiêu đề gói quyết định
+#define IOP_DMA10_MADR 0xBF801530u
+#define IOP_DMA10_BCR 0xBF801534u
+#define IOP_DMA10_CHCR 0xBF801538u
+#define IOP_DMA_PCR2 0xBF801570u
+#define IOP_DMA_START 0x01000000u
+
+// Vùng nhận gói lệnh SIF từ EE trong RAM của IOP
+#define IOP_SIF_RECEIVE 0x00012000u
+
+// DMA kênh 9 của IOP (SIF0): gửi dữ liệu sang EE theo thẻ 16 byte đặt ở TADR
+#define IOP_DMA9_CHCR 0xBF801528u
+#define IOP_DMA9_TADR 0xBF80152Cu
+
+// Vùng dựng gói gửi sang EE trong RAM của IOP: thẻ ở đầu, gói lệnh ngay sau
+#define IOP_SIF_SEND 0x00013000u
+
+// Mã lệnh SIF của hệ thống (giao thức giữa thư viện trong game và IOP)
+#define SIF_CMD_SET_SREG 0x80000001u
+#define SIF_CMD_INIT 0x80000002u
+#define SIF_CMD_RESET 0x80000003u

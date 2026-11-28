@@ -229,3 +229,17 @@ ee_set_status:
 	.align 4
 g_nest:	.word 0
 g_frame:	.word 0
+
+# void ee_tlb_write(index, pageMask, entryHi, entryLo0, entryLo1): ghi một mục của bảng TLB
+	.text
+	.globl ee_tlb_write
+ee_tlb_write:
+	mtc0	$a0, $0
+	mtc0	$a1, $5
+	mtc0	$a2, $10
+	mtc0	$a3, $2
+	lw	$t0, 16($sp)
+	mtc0	$t0, $3
+	.word	0x42000002          # tlbwi
+	jr	$ra
+	nop

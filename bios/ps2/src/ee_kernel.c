@@ -113,6 +113,8 @@ static u32 g_heapEnd;
 static u32 g_gsImr;
 static u32 g_vsyncFlag1;
 static u32 g_vsyncFlag2;
+static u32 g_intcEnabled; // các ngắt INTC mà game đã bật bằng EnableIntc
+#define KERNEL_INTC (1u << INTC_VBLANK_START) // ngắt kernel luôn nhận (nhịp tim gỡ lỗi)
 static u32 g_unknownLogged[8];
 static u32 g_osdConfig = 0x00010000; // thiết lập của máy: ngôn ngữ tiếng Anh, màn hình 4:3
 static u32 g_customSyscalls[0x100]; // hàm do game cài bằng SetSyscall, 0 = không có
@@ -757,6 +759,11 @@ static void sysRemoveIntcHandler(Frame* f)
 
 static void sysAddDmacHandler(Frame* f)
 {
+	bootPrint("kernel: AddDmacHandler kenh ");
+	bootPrintHex(ARG(f, 0));
+	bootPrint(" ham ");
+	bootPrintHex(ARG(f, 1));
+	bootPrint("\n");
 	addHandler(f, g_dmacHandlers);
 }
 
@@ -770,13 +777,15 @@ static void sysRemoveDmacHandler(Frame* f)
 static void setIntcMask(Frame* f, int enable)
 {
 	u32 bit = 1u << (ARG(f, 0) & 15);
-	u32 enabled = REG32(EE_INTC_MASK) & bit;
-	if((enabled != 0) == (enable != 0))
+	if(((g_intcEnabled & bit) != 0) == (enable != 0))
 	{
 		setResult(f, 0);
 		return;
 	}
-	REG32(EE_INTC_MASK) = bit;
+	g_intcEnabled ^= bit;
+	// Kernel tự giữ một số ngắt luôn mở (KERNEL_INTC); phần cứng chỉ đổi khi trạng thái thật cần đổi
+	u32 wanted = (g_intcEnabled | KERNEL_INTC) & bit;
+	if((REG32(EE_INTC_MASK) & bit) != wanted) REG32(EE_INTC_MASK) = bit;
 	setResult(f, 1);
 }
 
@@ -784,6 +793,9 @@ static void setDmacMask(Frame* f, int enable)
 {
 	u32 bit = 0x10000u << (ARG(f, 0) & 15);
 	u32 enabled = REG32(EE_DMAC_STAT) & bit;
+	bootPrint(enable ? "kernel: EnableDmac kenh " : "kernel: DisableDmac kenh ");
+	bootPrintHex(ARG(f, 0));
+	bootPrint("\n");
 	if((enabled != 0) == (enable != 0))
 	{
 		setResult(f, 0);
@@ -835,6 +847,24 @@ static void doInterrupt(u32 cause)
 			REG32(EE_INTC_STAT) = 1u << line;
 			if(line == INTC_VBLANK_START)
 			{
+				// Nhịp tim để gỡ lỗi: mỗi 60 lần quét dọc in vị trí luồng đang chạy (chỉ 20 lần đầu)
+				static u32 beats, printed;
+				if(++beats % 60 == 0 && printed < 20)
+				{
+					printed++;
+					bootPrint("kernel: nhip, luong ");
+					bootPrintDec(threadId(g_current));
+					bootPrint(" dang o ");
+					bootPrintHex(g_frame->epc);
+					bootPrint(" ra=");
+					bootPrintHex(g_frame->gpr[REG_RA].w[0]);
+					bootPrint("\n");
+				}
+			}
+			// Ngắt mà game chưa bật thì chỉ kernel dùng
+			if(!(g_intcEnabled & (1u << line))) continue;
+			if(line == INTC_VBLANK_START)
+			{
 				// SetVSyncFlag: game nhờ kernel đặt cờ mỗi lần bắt đầu quét dọc
 				if(g_vsyncFlag1) *(volatile u32*)g_vsyncFlag1 = 1;
 				if(g_vsyncFlag2)
@@ -850,6 +880,14 @@ static void doInterrupt(u32 cause)
 	{
 		u32 stat = REG32(EE_DMAC_STAT);
 		u32 pending = stat & (stat >> 16) & 0x63FF;
+		static u32 logged;
+		if(logged < 8)
+		{
+			logged++;
+			bootPrint("kernel: ngat DMAC, STAT=");
+			bootPrintHex(stat);
+			bootPrint("\n");
+		}
 		for(u32 channel = 0; channel < 16; channel++)
 		{
 			if(!(pending & (1u << channel))) continue;
@@ -930,6 +968,155 @@ static void sysSetSyscall(Frame* f)
 	setResult(f, 0);
 }
 
+// ---- SIF: đường truyền giữa EE và IOP ----
+
+// Một yêu cầu gửi dữ liệu sang IOP (struct tham số của SifSetDma, giao diện công khai)
+typedef struct
+{
+	u32 src;
+	u32 dest;
+	s32 size;
+	s32 attr;
+} SifTransfer;
+
+#define SIF_MAX_TRANSFERS 32
+#define SIF_ATTR_INT_O 0x04 // báo ngắt phía IOP khi nhận xong
+#define SIF_ATTR_ERT 0x40
+
+static u32 g_sifTags[SIF_MAX_TRANSFERS * 8] __attribute__((aligned(16)));
+static u32 g_sifHeaders[SIF_MAX_TRANSFERS * 4] __attribute__((aligned(16)));
+static u32 g_sifRegs[32];
+static u32 g_sifLogCount;
+
+// SifSetDma(transfers, count): gửi các khối dữ liệu sang IOP qua DMA kênh 6.
+// Mỗi khối là một thẻ DMA 16 byte: hai từ đầu cho EE (số quadword, địa chỉ nguồn), hai từ sau được phần cứng
+// chuyển nguyên sang IOP làm tiêu đề (địa chỉ đích trong RAM của IOP kèm cờ, số từ 32 bit).
+static void sysSifSetDma(Frame* f)
+{
+	const SifTransfer* transfers = (const SifTransfer*)ARG(f, 0);
+	u32 count = ARG(f, 1);
+	if(count == 0 || count > SIF_MAX_TRANSFERS)
+	{
+		setResult(f, 0);
+		return;
+	}
+	// Chỉ có một bộ thẻ: chờ lần gửi trước xong đã
+	if(REG32(EE_D6_CHCR) & DMA_CHCR_START) bootPrint("kernel: SifSetDma cho lan gui truoc\n");
+	while(REG32(EE_D6_CHCR) & DMA_CHCR_START)
+	{
+	}
+	for(u32 i = 0; i < count; i++)
+	{
+		const SifTransfer* t = &transfers[i];
+		u32* tag = &g_sifTags[i * 8];
+		u32* header = &g_sifHeaders[i * 4];
+		u32 quadwords = ((u32)t->size + 15) / 16;
+		u32 flags = 0;
+		if(t->attr & SIF_ATTR_INT_O) flags |= 0x40000000u;
+		if(t->attr & SIF_ATTR_ERT) flags |= 0x80000000u;
+		// Thẻ kiểu "ref" (3): dữ liệu nằm ở địa chỉ ghi trong thẻ; thẻ cuối kiểu "refe" (0) kết thúc chuỗi
+		// Phía IOP đọc mỗi khối thành một tiêu đề 16 byte (địa chỉ đích kèm cờ, số từ 32 bit, hai từ trống) rồi tới dữ liệu,
+		// nên mỗi khối gồm hai thẻ: thẻ đầu trỏ tới tiêu đề do kernel dựng, thẻ sau trỏ tới dữ liệu của game.
+		header[0] = (t->dest & 0x00FFFFFFu) | flags;
+		header[1] = quadwords * 4;
+		header[2] = 0;
+		header[3] = 0;
+		tag[0] = 1 | 0x30000000u;
+		tag[1] = (u32)header & 0x1FFFFFFFu;
+		tag[2] = 0;
+		tag[3] = 0;
+		tag[4] = quadwords | ((i + 1 < count) ? 0x30000000u : 0);
+		tag[5] = t->src & 0x1FFFFFFFu;
+		tag[6] = 0;
+		tag[7] = 0;
+		if(g_sifLogCount < 24)
+		{
+			g_sifLogCount++;
+			const u32* data = (const u32*)t->src;
+			bootPrint("kernel: SifSetDma dich=");
+			bootPrintHex(t->dest);
+			bootPrint(" co=");
+			bootPrintHex((u32)t->size);
+			bootPrint(" attr=");
+			bootPrintHex((u32)t->attr);
+			bootPrint(" du lieu:");
+			for(u32 j = 0; j < 6 && j * 4 < (u32)t->size; j++)
+			{
+				bootPrint(" ");
+				bootPrintHex(data[j]);
+			}
+			bootPrint("\n");
+		}
+	}
+	REG32(EE_D6_QWC) = 0;
+	REG32(EE_D6_TADR) = (u32)g_sifTags & 0x1FFFFFFFu;
+	REG32(EE_D6_CHCR) = 0x185; // chuỗi thẻ, bắt đầu
+	setResult(f, 1);
+}
+
+// SifDmaStat(id): âm = đã gửi xong
+static void sysSifDmaStat(Frame* f)
+{
+	setResult(f, (REG32(EE_D6_CHCR) & DMA_CHCR_START) ? 1 : -1);
+}
+
+// SifSetDChain: bật kênh nhận từ IOP (kênh 5); địa chỉ ghi do thẻ của IOP quyết định
+static void sysSifSetDChain(Frame* f)
+{
+	REG32(EE_D5_CHCR) = 0;
+	REG32(EE_D5_QWC) = 0;
+	REG32(EE_D5_CHCR) = 0x184;
+}
+
+static void logSifReg(const char* what, u32 reg, u32 value)
+{
+	static u32 lastReg = 0xFFFFFFFFu, lastValue, count;
+	if(count >= 40 || (reg == lastReg && value == lastValue)) return;
+	count++;
+	lastReg = reg;
+	lastValue = value;
+	bootPrint(what);
+	bootPrintHex(reg);
+	bootPrint(" = ");
+	bootPrintHex(value);
+	bootPrint("\n");
+}
+
+// SifSetReg / SifGetReg: số 1-4 là thanh ghi phần cứng dùng chung với IOP; số có bit 31 là ô nhớ kernel giữ hộ thư viện
+static void sysSifSetReg(Frame* f)
+{
+	u32 reg = ARG(f, 0);
+	u32 value = ARG(f, 1);
+	logSifReg("kernel: SifSetReg ", reg, value);
+	if(reg == 1)
+		REG32(EE_SIF_MSCOM) = value;
+	else if(reg == 3)
+		REG32(EE_SIF_MSFLG) = value;
+	else if(reg == 4)
+		REG32(EE_SIF_SMFLG) = value;
+	else if(reg & 0x80000000u)
+		g_sifRegs[reg & 31] = value;
+	setResult(f, 0);
+}
+
+static void sysSifGetReg(Frame* f)
+{
+	u32 reg = ARG(f, 0);
+	u32 value = 0;
+	if(reg == 1)
+		value = REG32(EE_SIF_MSCOM);
+	else if(reg == 2)
+		value = REG32(EE_SIF_SMCOM);
+	else if(reg == 3)
+		value = REG32(EE_SIF_MSFLG);
+	else if(reg == 4)
+		value = REG32(EE_SIF_SMFLG);
+	else if(reg & 0x80000000u)
+		value = g_sifRegs[reg & 31];
+	logSifReg("kernel: SifGetReg ", reg, value);
+	setResult(f, (s32)value);
+}
+
 // ---- Chạy chương trình ----
 
 // ExecPS2(entry, gp, argc, argv): bỏ hết luồng, semaphore và hàm xử lý ngắt của chương trình cũ,
@@ -970,8 +1157,10 @@ static void sysExecPS2(Frame* f)
 	for(u32 i = 0; i < 0x100; i++) g_customSyscalls[i] = 0;
 	for(u32 i = 0; i < 16; i++) g_intcHandlers[i] = g_dmacHandlers[i] = 0;
 	REG32(EE_INTC_MASK) = REG32(EE_INTC_MASK);
+	REG32(EE_INTC_MASK) = 1u << INTC_VBLANK_START; // kernel luôn nhận ngắt quét dọc (nhịp tim gỡ lỗi)
 	REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT) & 0xFFFF0000u;
 	g_vsyncFlag1 = g_vsyncFlag2 = 0;
+	g_intcEnabled = 0;
 
 	// Luồng đang gọi trở thành luồng chính của chương trình mới, ưu tiên cao nhất.
 	// Ngăn xếp tạm ở cuối RAM; crt0 của game sẽ khai báo ngăn xếp thật qua InitMainThread.
@@ -1055,6 +1244,11 @@ static const SyscallFn g_syscalls[0x80] = {
     [0x71] = sysGsPutIMR,
     [0x73] = sysSetVSyncFlag,
     [0x74] = sysSetSyscall,
+    [0x76] = sysSifDmaStat,
+    [0x77] = sysSifSetDma,
+    [0x78] = sysSifSetDChain,
+    [0x79] = sysSifSetReg,
+    [0x7A] = sysSifGetReg,
     [0x7E] = sysMachineType,
     [0x7F] = sysGetMemorySize,
 };
@@ -1108,8 +1302,11 @@ static void doSyscall(Frame* f)
 	setResult(f, 0);
 }
 
+static void relayIopLog(void);
+
 Frame* ee_exception(Frame* frame, u32 cause)
 {
+	relayIopLog();
 	u32 code = (cause >> 2) & 31;
 	if(code == 8)
 	{
@@ -1206,6 +1403,13 @@ void ee_kernel_start(void)
 	bootPrint("Game Center PS2 BIOS: kernel EE khoi dong\n");
 
 	ee_set_status(SR_CU0 | SR_CU1 | SR_CU2 | SR_EXL);
+
+	// Bảng TLB: bộ nhớ đệm nhanh (scratchpad) ở 0x70000000 và hai vùng soi gương của 32 MB RAM ở 0x20000000
+	// (không qua cache) và 0x30000000. Thư viện trong game đọc vùng nhận SIF qua 0x20000000.
+	// Mỗi mục dùng trang 16 MB: nửa chẵn và nửa lẻ của mục phủ đủ 32 MB.
+	ee_tlb_write(0, 0x00006000u, 0x70000000u, 0x80000007u, 0x00000007u);
+	ee_tlb_write(1, 0x01FFE000u, 0x20000000u, 0x00000017u, 0x00040017u);
+	ee_tlb_write(2, 0x01FFE000u, 0x30000000u, 0x0000003Fu, 0x0004003Fu);
 	installVector(0x80000000u);
 	installVector(0x80000080u);
 	installVector(0x80000100u);
@@ -1214,8 +1418,10 @@ void ee_kernel_start(void)
 
 	// Che hết ngắt và xóa các cờ đang treo (ghi lại chính giá trị đọc được sẽ đảo các bit che đang bật về 0)
 	REG32(EE_INTC_MASK) = REG32(EE_INTC_MASK);
+	REG32(EE_INTC_MASK) = 1u << INTC_VBLANK_START; // kernel luôn nhận ngắt quét dọc (nhịp tim gỡ lỗi)
 	REG32(EE_INTC_STAT) = REG32(EE_INTC_STAT);
 	REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT);
+	REG32(EE_D_CTRL) = REG32(EE_D_CTRL) | 1; // bật bộ điều khiển DMA
 
 	// Luồng rỗi (id 0): chạy khi không còn luồng nào sẵn sàng
 	Thread* idle = &g_threads[0];

@@ -5,8 +5,9 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 ## Tình trạng
 
-BIOS đã nạp được file ELF của game từ đĩa và chạy phần khởi tạo đầu tiên của game. **Chưa chạy được game, chưa có hình**:
-game (Naruto Ultimate Ninja 2) dừng ở các syscall SIF chưa viết (0x78, 0x7A), và chưa có phần khởi động lại IOP mà mọi game cần.
+BIOS đã nạp được file ELF của game từ đĩa; game chạy hết phần khởi tạo kernel và SIF. **Chưa chạy được game, chưa có hình**:
+game (Naruto Ultimate Ninja 2) đang chờ dịch vụ RPC đầu tiên phía IOP (gắn tới dịch vụ ổ đĩa `0x80000592`), thứ chưa viết;
+phần khởi động lại IOP bằng IOPRP của game cũng chưa có.
 
 Điều đã thấy khi chạy game: thư viện trong game tự cài syscall riêng bằng SetSyscall, chép mã kernel của nó vào
 0x80075000 và 0x80076000 (hẹn giờ, TLB) và 0x28 byte vào 0x82000, rồi dò bộ nhớ kernel để tìm bảng syscall. Kernel này đã
@@ -23,10 +24,12 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Mã khởi động phía EE | xong |
 | Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
 | Kernel EE: SetSyscall (game cài syscall riêng), thiết lập máy | chạy được |
-| Kernel EE: SIF, hẹn giờ (alarm), LoadExecPS2, TLB | chưa viết |
+| Kernel EE: SIF (SifSetDma, SifSetDChain, SifSet/GetReg), bảng TLB (scratchpad, vùng soi gương RAM) | chạy được với game |
+| Kernel EE: hẹn giờ (alarm), LoadExecPS2 | chưa viết |
 | Trình nạp game (EELOAD): đọc ISO 9660, SYSTEM.CNF, nạp ELF, ExecPS2 | chạy được với đĩa Naruto (khởi động nhanh của PCSX2 nhận ra) |
 | Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
-| Phía IOP: nhận lệnh SIF, khởi động lại bằng IOPRP của game, module trong ROM | chưa viết |
+| Phía IOP: nhận gói lệnh SIF, trả lời khởi tạo SIF / RPC | chạy được với game |
+| Phía IOP: dịch vụ RPC (ổ đĩa, file, nạp module), khởi động lại bằng IOPRP của game, module trong ROM | chưa viết |
 
 ## Dựng
 

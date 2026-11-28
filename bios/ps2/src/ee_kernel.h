@@ -71,6 +71,7 @@ void ee_thread_exit_stub(void);
 void ee_idle_loop(void);
 u32 ee_get_status(void);
 void ee_set_status(u32 value);
+void ee_tlb_write(u32 index, u32 pageMask, u32 entryHi, u32 entryLo0, u32 entryLo1);
 
 // Trong ee_user.S: gọi syscall từ mã chạy ở chế độ người dùng
 s32 ee_sys(s32 number, u32 a0, u32 a1, u32 a2, u32 a3);

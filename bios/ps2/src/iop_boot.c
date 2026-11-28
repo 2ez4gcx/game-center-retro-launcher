@@ -59,6 +59,68 @@ static int readSectors(u32 lsn, u32 count, void* buffer)
 	return REG8(CDVD_ERROR) ? -1 : 0;
 }
 
+static u32 g_eeReceive; // vùng nhận gói lệnh phía EE, do EE báo trong gói khởi tạo
+
+// Gửi một gói lệnh SIF (số từ 32 bit cho trước) sang vùng nhận của EE, chờ gửi xong
+static void sifSend(const u32* packet, u32 words)
+{
+	volatile u32* tag = (volatile u32*)(0xA0000000u + IOP_SIF_SEND);
+	volatile u32* body = tag + 4;
+	for(u32 i = 0; i < words; i++) body[i] = packet[i];
+	// Thẻ của IOP: địa chỉ dữ liệu kèm cờ kết thúc, số từ; tiếp theo là thẻ cho EE: số quadword kèm cờ báo ngắt, địa chỉ đích
+	tag[0] = (IOP_SIF_SEND + 16) | 0xC0000000u;
+	tag[1] = words;
+	tag[2] = ((words + 3) / 4) | 0x80000000u;
+	tag[3] = g_eeReceive & 0x1FFFFFFFu;
+	REG32(IOP_DMA_PCR2) |= 0x800;
+	REG32(IOP_DMA9_TADR) = IOP_SIF_SEND;
+	REG32(IOP_DMA9_CHCR) = 0x01000701;
+	while(REG32(IOP_DMA9_CHCR) & IOP_DMA_START)
+	{
+	}
+}
+
+// Xử lý một gói lệnh SIF vừa nhận từ EE
+static void sifHandle(const u32* packet)
+{
+	u32 command = packet[2];
+	u32 option = packet[3];
+	if(command == SIF_CMD_INIT && option == 0)
+	{
+		g_eeReceive = packet[4];
+		print("IOP: SIF khoi tao, vung nhan cua EE = ");
+		printHex(g_eeReceive, 8);
+		print("\n");
+	}
+	else if(command == SIF_CMD_INIT)
+	{
+		// Thư viện RPC của game chờ ô trạng thái số 0 khác 0 thì mới chạy tiếp
+		u32 reply[6] = {0x18, 0, SIF_CMD_SET_SREG, 0, 0, 1};
+		sifSend(reply, 6);
+		print("IOP: SIF RPC khoi tao, da tra loi\n");
+	}
+	else if(command == SIF_CMD_RESET)
+	{
+		print("IOP: lenh khoi dong lai IOP: ");
+		print((const char*)(packet + 6));
+		print("\n");
+	}
+	else
+	{
+		print("IOP: goi SIF chua xu ly, lenh ");
+		printHex(command, 8);
+		print(" ");
+		printHex(option, 8);
+		print(" du lieu:");
+		for(int i = 4; i < 10; i++)
+		{
+			print(" ");
+			printHex(packet[i], 8);
+		}
+		print("\n");
+	}
+}
+
 void iop_boot(void)
 {
 	LOG->written = 0;
@@ -81,8 +143,21 @@ void iop_boot(void)
 	volatile u32* mailbox = (volatile u32*)(0xA0000000u + MAILBOX_OFFSET);
 	mailbox[MAILBOX_COMMAND / 4] = 0;
 	mailbox[MAILBOX_READY / 4] = MAILBOX_MAGIC;
+	// SIF: báo cho EE biết IOP đã sẵn sàng và gói lệnh gửi vào đâu, rồi chờ gói đầu tiên trên DMA kênh 10
+	REG32(IOP_SIF_SMCOM) = IOP_SIF_RECEIVE;
+	REG32(IOP_SIF_SMFLG) = 0x10000 | 0x20000 | 0x40000;
+	REG32(IOP_DMA_PCR2) |= 0x8000;
+	REG32(IOP_DMA10_BCR) = 32;
+	REG32(IOP_DMA10_CHCR) = 0x41000300;
+
 	for(;;)
 	{
+		// Gói từ EE đã tới: ghi lại vài từ đầu rồi chờ gói kế
+		if(!(REG32(IOP_DMA10_CHCR) & IOP_DMA_START))
+		{
+			sifHandle((const u32*)(0xA0000000u + IOP_SIF_RECEIVE));
+			REG32(IOP_DMA10_CHCR) = 0x41000300;
+		}
 		if(mailbox[MAILBOX_COMMAND / 4] != MAILBOX_CMD_READ) continue;
 		u32 count = mailbox[MAILBOX_COUNT / 4];
 		if(count > MAILBOX_MAX_SECTORS) count = MAILBOX_MAX_SECTORS;
