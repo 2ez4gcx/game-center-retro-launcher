@@ -63,6 +63,8 @@
     <AndroidAsset Include="..\..\Licenses\**\*" Link="Assets\Licenses\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Tài nguyên core cần trong thư mục hệ thống (PPSSPP: phông chữ, flash0...), tải bằng tools/fetch-android-cores.ps1 -->
     <AndroidAsset Include="system\**\*" Link="Assets\System\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- BIOS PS2 do dự án tự viết (mã nguồn: bios/ps2, dựng bằng bios/ps2/build.ps1) cho core LRPS2 -->
+    <AndroidAsset Include="..\..\bios\ps2\dist\gamecenter-ps2-bios.bin" Link="Assets\System\pcsx2\bios\gamecenter-ps2-bios.bin" />
   </ItemGroup>
 
 </Project>

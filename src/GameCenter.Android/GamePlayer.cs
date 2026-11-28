@@ -144,6 +144,9 @@ public sealed class GamePlayer
         _ => "",
     };
 
+    /// <summary>Tên file BIOS PS2 tự viết của dự án (xem bios/ps2), đóng trong APK.</summary>
+    internal const string Ps2BiosFile = "gamecenter-ps2-bios.bin";
+
     private static bool IsPlay(string corePath) =>
         Path.GetFileName(corePath).Contains("play_libretro", StringComparison.OrdinalIgnoreCase);
 
@@ -171,7 +174,7 @@ public sealed class GamePlayer
     /// - Máy băng và máy thùng (hình điểm ảnh): phóng hình kiểu "sharp" cho nét, không nhòe như làm mịn mặc định.
     /// - PS1: dựng hình 3D ở độ phân giải gấp đôi. PSP: độ phân giải gấp đôi (960x544). Hai mục này chỉ bật trên máy đủ
     ///   mạnh (<see cref="IsStrongDevice"/>); máy yếu giữ độ phân giải gốc để không tụt tốc độ.
-    /// - PS2 (Play!): không có tùy chọn nào giúp nhanh hơn; để nguyên độ phân giải gốc.
+    /// - PS2 (LRPS2): chọn BIOS tự viết của dự án và vào game thẳng; để nguyên độ phân giải gốc.
     /// </summary>
     private static string[] DefaultCoreOptions(string core)
     {
@@ -182,6 +185,8 @@ public sealed class GamePlayer
         if (Is("pcsx_rearmed") && IsStrongDevice)
             return new[] { "pcsx_rearmed_neon_enhancement_enable=enabled", "pcsx_rearmed_neon_enhancement_no_main=enabled" };
         if (Is("ppsspp") && IsStrongDevice) return new[] { "ppsspp_internal_resolution=960x544" };
+        // PS2 (LRPS2): dùng BIOS do dự án tự viết đóng sẵn trong APK (assets/System/pcsx2/bios), vào game thẳng không qua màn hình BIOS
+        if (Is("pcsx2")) return new[] { "pcsx2_bios=" + Ps2BiosFile, "pcsx2_fastboot=enabled" };
         return Array.Empty<string>();
     }
 

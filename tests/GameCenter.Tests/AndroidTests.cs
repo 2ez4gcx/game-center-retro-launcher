@@ -28,13 +28,13 @@ public class AndroidTests
     }
 
     [Fact]
-    public void Ps2_OnAndroid_UsesPlayCore_AndNeedsNoBios()
+    public void Ps2_OnAndroid_UsesLrps2Core_AndNeedsNoBios()
     {
-        // Play! tự giả lập BIOS (mã nguồn mở), nên bản Android chơi PS2 không cần file BIOS của Sony
+        // APK đóng sẵn BIOS PS2 do dự án tự viết (bios/ps2), nên bản Android chơi PS2 không cần file BIOS của Sony
         using var env = new TestEnv();
         var ps2 = env.Catalog.Get("PS2")!;
         Assert.True(ps2.Android);
-        Assert.Equal("play_libretro.dll", ps2.CoreFor(Os.Android));
+        Assert.Equal("pcsx2_libretro.dll", ps2.CoreFor(Os.Android));
         Assert.False(ps2.BiosRequiredFor(Os.Android));
         Assert.Equal("pcsx2_libretro.dll", ps2.CoreFor(Os.Windows));
         Assert.True(ps2.BiosRequiredFor(Os.Windows));
