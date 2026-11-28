@@ -9,6 +9,9 @@ param(
     [string]$RomVer = '0100AC20261128'
 )
 $ErrorActionPreference = 'Stop'
+# Đường dẫn tuyệt đối: các hàm .NET bên dưới không theo thư mục hiện tại của PowerShell
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+$Zig = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Zig)
 $src = Join-Path $PSScriptRoot 'src'
 $obj = Join-Path $Out 'obj'
 New-Item -ItemType Directory -Force $obj | Out-Null
@@ -31,14 +34,14 @@ function Build-Image([string]$name, [string[]]$sources, [string]$script) {
     $elf = Join-Path $obj "$name.elf"
     Invoke-Tool 'ld.lld' (@('-T', (Join-Path $src $script), '-o', $elf) + $objects)
     $image = Join-Path $obj "$name.bin"
-    Invoke-Tool 'objcopy' @('-O', 'binary', '-j', '.text', $elf, $image)
+    Invoke-Tool 'objcopy' @('-O', 'binary', $elf, $image)
     [IO.File]::ReadAllBytes($image)
 }
 
 # Các file trong ROM, theo thứ tự. RESET phải đứng đầu (CPU bắt đầu chạy từ byte đầu của ROM);
 # ROMDIR là bảng thư mục, được điền sau khi biết đủ danh sách.
 $files = [System.Collections.Generic.List[object]]::new()
-$files.Add(@{ Name = 'RESET'; Data = (Build-Image 'reset' @('reset.S', 'ee_boot.c') 'reset.ld') })
+$files.Add(@{ Name = 'RESET'; Data = (Build-Image 'reset' @('reset.S', 'ee_vectors.S', 'ee_kernel.c', 'ee_log.c', 'ee_lib.c', 'ee_selftest.c') 'reset.ld') })
 $files.Add(@{ Name = 'ROMDIR'; Data = $null })
 $files.Add(@{ Name = 'ROMVER'; Data = [Text.Encoding]::ASCII.GetBytes($RomVer + "`n`0") })
 

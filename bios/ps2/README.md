@@ -5,17 +5,19 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 ## Tình trạng
 
-Đang ở mốc đầu. **Chưa chạy được game.**
+Lõi kernel EE đã chạy và tự thử đạt. **Chưa chạy được game** (chưa có trình nạp game và phía IOP).
 
 Đã kiểm chứng (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026, Zig 0.17.1): `build.ps1` dựng ROM 4 MB từ mã trong `src/`;
-core báo `Bios Found: USA v01.00(28/11/2026) Console`, chạy mã ở đầu ROM và mã C in được dòng
-`Game Center PS2 BIOS: EE khoi dong` vào vùng nhật ký trong RAM.
+core báo `Bios Found: USA v01.00(28/11/2026) Console` và chạy mã ở đầu ROM. Chương trình tự thử (`src/ee_selftest.c`,
+chạy ở chế độ người dùng, chỉ gọi kernel qua syscall) đạt cả 21 phép kiểm: tạo / chạy / xóa luồng, giành quyền theo độ ưu tiên,
+semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương trình và syscall gọi từ trong hàm xử lý ngắt.
 
 | Phần | Tình trạng |
 |---|---|
 | Ảnh ROM (bảng thư mục, `RESET`, `ROMVER`) | xong |
-| Mã khởi động phía EE | chạy được, in dòng log đầu tiên |
-| Kernel EE (luồng, semaphore, ngắt, SIF) | chưa viết |
+| Mã khởi động phía EE | xong |
+| Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
+| Kernel EE: SIF, hẹn giờ (alarm), ExecPS2 / LoadExecPS2, TLB | chưa viết |
 | Trình nạp game (EELOAD) | chưa viết |
 | Kernel IOP và các module trong ROM | chưa viết |
 

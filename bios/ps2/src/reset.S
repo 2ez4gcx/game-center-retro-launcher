@@ -16,10 +16,10 @@ _start:
 	nop
 
 ee_reset:
-	lui	$sp, %hi(_ee_boot_stack_top)
-	addiu	$sp, $sp, %lo(_ee_boot_stack_top)
-	lui	$t9, %hi(ee_boot)
-	addiu	$t9, $t9, %lo(ee_boot)
+	lui	$sp, %hi(_ee_kernel_stack_top)
+	addiu	$sp, $sp, %lo(_ee_kernel_stack_top)
+	lui	$t9, %hi(ee_kernel_start)
+	addiu	$t9, $t9, %lo(ee_kernel_start)
 	jalr	$t9
 	nop
 1:	b	1b
