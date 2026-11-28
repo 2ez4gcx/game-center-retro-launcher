@@ -896,6 +896,96 @@ static void doInterrupt(u32 cause)
 					}
 					bootPrint("\n");
 					g_rpcCalls = 0;
+					if(reports == 6)
+					{
+						// Gỡ lỗi: trạng thái mọi luồng (1 chạy, 2 sẵn sàng, 4 chờ, 8 treo, 0x10 đã dừng), kiểu chờ (1 ngủ, 2 semaphore)
+						for(u32 id = 1; id < MAX_THREADS; id++)
+						{
+							Thread* t = &g_threads[id];
+							if(!t->used || t->status == THS_DORMANT) continue;
+							bootPrint("kernel: luong ");
+							bootPrintDec((s32)id);
+							bootPrint(" tt=");
+							bootPrintDec(t->status);
+							bootPrint(" uu tien=");
+							bootPrintDec(t->priority);
+							bootPrint(" cho=");
+							bootPrintDec(t->waitType);
+							bootPrint("/");
+							bootPrintDec(t->waitId);
+							bootPrint(" epc=");
+							bootPrintHex(t->frame.epc);
+							bootPrint(" ra=");
+							bootPrintHex(t->frame.gpr[REG_RA].w[0]);
+							bootPrint(" ham=");
+							bootPrintHex(t->func);
+							bootPrint(" danh thuc=");
+							bootPrintDec(t->wakeupCount);
+							// Các từ trên ngăn xếp trông giống địa chỉ mã của game: chuỗi lời gọi gần đúng
+							if(id == 1)
+							{
+								// Gỡ lỗi riêng cho game đang thử: đối tượng điều khiển khung hình nằm ở *(gp - 0x6960)
+								u32 gp = t->frame.gpr[REG_GP].w[0];
+								u32 object = *(const u32*)((gp - 0x6960) & 0x01FFFFFCu);
+								const u8* bytes = (const u8*)(object & 0x01FFFFFFu);
+								bootPrint(" gp=");
+								bootPrintHex(gp);
+								bootPrint(" doi tuong=");
+								bootPrintHex(object);
+								bootPrint(" [0..3]=");
+								bootPrintHex(*(const u32*)bytes);
+								bootPrint(" [0x44c..]=");
+								bootPrintHex(*(const u32*)(bytes + 0x44c));
+								bootPrint(" [0x190..]=");
+								bootPrintHex(*(const u32*)(bytes + 0x190));
+								bootPrint(" [0x19c]=");
+								bootPrintHex(*(const u32*)(bytes + 0x19c));
+								// Trình phát phim của game: cấu trúc tiếng ở *(gp - 0x6658), hàng đợi hình ở *(gp - 0x6644)
+								static const s32 offsets[] = {-0x6658, -0x6644, -0x665c};
+								for(u32 n = 0; n < 3; n++)
+								{
+									u32 pointer = *(const u32*)((gp + (u32)offsets[n]) & 0x01FFFFFCu);
+									bootPrint("\nkernel:   phim[");
+									bootPrintDec((s32)n);
+									bootPrint("] @");
+									bootPrintHex(pointer);
+									bootPrint(":");
+									for(u32 k = 0; k < 26 && pointer >= 0x100000 && pointer < RAM_SIZE; k++)
+									{
+										bootPrint(" ");
+										bootPrintHex(((const u32*)(pointer & 0x01FFFFFCu))[k]);
+									}
+								}
+							}
+							if(id >= 1)
+							{
+								bootPrint(" ngan xep:");
+								const u32* stack = (const u32*)(t->frame.gpr[REG_SP].w[0] & 0x01FFFFFCu);
+								u32 shown = 0;
+								for(u32 k = 0; k < 160 && shown < 14 && (u32)(stack + k) < RAM_SIZE; k++)
+								{
+									u32 word = stack[k];
+									if(word < 0x00100000u || word >= 0x00400000u || (word & 3)) continue;
+									bootPrint(" ");
+									bootPrintHex(word);
+									shown++;
+								}
+							}
+							bootPrint("\n");
+						}
+						for(u32 id = 0; id < MAX_SEMAS; id++)
+						{
+							Sema* sema = &g_semas[id];
+							if(!sema->used || !sema->waiters.head) continue;
+							bootPrint("kernel: semaphore ");
+							bootPrintDec((s32)id);
+							bootPrint(" dem=");
+							bootPrintDec(sema->count);
+							bootPrint(" so luong cho=");
+							bootPrintDec(sema->waitThreads);
+							bootPrint("\n");
+						}
+					}
 					if(reports == 3)
 					{
 						// Danh sách module IOP đã nạp: chuỗi phần đầu 0x30 byte, bắt đầu từ SYSMEM ở 0x800
@@ -921,6 +1011,26 @@ static void doInterrupt(u32 cause)
 						}
 						bootPrint("\n");
 					}
+					// Gỡ lỗi: bộ giải mã hình (IPU) và hai kênh DMA của nó (3 = lấy dữ liệu ra, 4 = đưa dữ liệu vào)
+					bootPrint("kernel: IPU CMD=");
+					bootPrintHex(REG32(0xB0002000u));
+					bootPrint(" CTRL=");
+					bootPrintHex(REG32(0xB0002010u));
+					bootPrint(" BP=");
+					bootPrintHex(REG32(0xB0002020u));
+					bootPrint(" D3 CHCR=");
+					bootPrintHex(REG32(0xB000B000u));
+					bootPrint(" QWC=");
+					bootPrintHex(REG32(0xB000B020u));
+					bootPrint(" D4 CHCR=");
+					bootPrintHex(REG32(0xB000B400u));
+					bootPrint(" MADR=");
+					bootPrintHex(REG32(0xB000B410u));
+					bootPrint(" QWC=");
+					bootPrintHex(REG32(0xB000B420u));
+					bootPrint(" TADR=");
+					bootPrintHex(REG32(0xB000B430u));
+					bootPrint("\n");
 					bootPrint("kernel: thong ke ngat INTC:");
 					for(u32 i = 0; i < 16; i++)
 					{
@@ -1019,8 +1129,33 @@ static void doInterrupt(u32 cause)
 
 static void sysSetGsCrt(Frame* f)
 {
-	// Lõi giả lập tự lấy chế độ hình từ tham số của syscall này; kernel chỉ cần đặt kiểu quét
-	REG32(GS_SMODE2) = (ARG(f, 0) & 1) | ((ARG(f, 2) & 1) << 1);
+	// SetGsCrt(interlace, mode, ffmd): lập trình mạch tạo tín hiệu hình của GS cho chế độ được chọn.
+	// mode: 2 = NTSC, 3 = PAL, 0 = theo vùng của máy (ROM này khai vùng Mỹ nên là NTSC); các số khác là chế độ quét liên tục.
+	// Giá trị thanh ghi là các giá trị chuẩn của từng chế độ theo tài liệu công khai về phần cứng PS2.
+	// Quan trọng với game: bit FIELD của GS chỉ đổi qua lại mỗi lần quét dọc khi SMODE1 có mã chế độ màu (bit 13-14)
+	// khác 0 và bit thấp nhất của SYNCV bật; trình phát phim dựa vào bit đó để hiện dòng chẵn / dòng lẻ.
+	u32 interlace = ARG(f, 0) & 1;
+	u32 mode = ARG(f, 1) & 0xFF;
+	u32 frameMode = ARG(f, 2) & 1;
+	if(mode == 0) mode = 2;
+	if(mode == 2 || mode == 3)
+	{
+		int pal = (mode == 3);
+		REG32(GS_SMODE1) = pal ? 0x00836504u : 0x00834504u;
+		REG32(GS_SMODE1 + 4) = 0x00000074u;
+		// Số dòng chờ trước xung đồng bộ là lẻ khi quét xen kẽ, chẵn khi không
+		REG32(GS_SYNCV) = (pal ? 0x02101400u : 0x01A01800u) | (interlace ? 1u : (pal ? 4u : 2u));
+		REG32(GS_SYNCV + 4) = pal ? 0x00A90005u : 0x00C78006u;
+	}
+	else
+	{
+		REG32(GS_SMODE1) = 0;
+		REG32(GS_SMODE1 + 4) = 0;
+		REG32(GS_SYNCV) = 0;
+		REG32(GS_SYNCV + 4) = 0;
+	}
+	REG32(GS_SMODE2) = interlace | (frameMode << 1);
+	REG32(GS_SMODE2 + 4) = 0;
 }
 
 static void sysGsGetIMR(Frame* f)

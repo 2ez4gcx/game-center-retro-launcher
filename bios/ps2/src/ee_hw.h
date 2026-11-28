@@ -20,7 +20,9 @@
 #define INTC_VBLANK_END 3
 
 // Thanh ghi đặc quyền của GS
+#define GS_SMODE1 0xB2000010u
 #define GS_SMODE2 0xB2000020u
+#define GS_SYNCV 0xB2000060u
 #define GS_CSR 0xB2001000u
 #define GS_IMR 0xB2001010u
 

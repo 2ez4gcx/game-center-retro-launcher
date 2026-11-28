@@ -227,6 +227,16 @@ int main(int argc, char** argv)
 		}
 		printf("\n");
 	}
+	// Tham số "find=<từ hex>": liệt kê các địa chỉ trong RAM của EE (dưới 8 MB) chứa đúng từ 32 bit đó
+	for(int i = 0; i < g_optCount && g_ram; i++)
+	{
+		if(strncmp(g_opts[i], "find=", 5)) continue;
+		uint32_t wanted = (uint32_t)strtoul(g_opts[i] + 5, NULL, 16);
+		printf("find %08x:", wanted);
+		for(uint32_t address = 0x100000; address < 0x800000; address += 4)
+			if(*(uint32_t*)(g_ram + address) == wanted) printf(" %08x", address);
+		printf("\n");
+	}
 	fflush(stdout);
 	// Thoát thẳng: không cần dọn core cho một lần chạy thử
 	TerminateProcess(GetCurrentProcess(), 0);
