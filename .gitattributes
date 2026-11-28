@@ -1,3 +1,5 @@
 # Script Linux / macOS luôn dùng xuống dòng LF, kể cả khi checkout trên Windows
 *.sh text eol=lf
 *.yml text eol=lf
+# Bản vá phải giữ nguyên xuống dòng LF như mã nguồn mà nó sửa (git apply so từng byte)
+*.patch text eol=lf
