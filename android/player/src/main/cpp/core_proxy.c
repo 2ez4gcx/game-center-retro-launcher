@@ -88,15 +88,18 @@ Java_com_khuongdoan_gamecenter_player_CoreHooks_prepare(JNIEnv *env, jclass claz
     if (path == NULL) return JNI_FALSE;
     void *core = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (core == NULL) LOGW("dlopen %s: %s", path, dlerror());
+    bool is_pcsx2 = strstr(path, "pcsx2") != NULL;
     (*env)->ReleaseStringUTFChars(env, corePath, path);
     if (core == NULL) return JNI_FALSE;
 
     void (*set_java_vm)(JavaVM *) = (void (*)(JavaVM *))dlsym(core, SET_JAVA_VM);
-    if (set_java_vm == NULL) {
+    /* Core PCSX2 (LRPS2) không cần JavaVM nhưng cần lớp bọc vì cách nó hỏi tay cầm (xem proxy_input_state) */
+    bool needs_mask = dlsym(core, "retro_run") != NULL && is_pcsx2;
+    if (set_java_vm == NULL && !needs_mask) {
         dlclose(core);
         return JNI_FALSE;
     }
-    set_java_vm(vm);
+    if (set_java_vm != NULL) set_java_vm(vm);
     /* Không đóng handle: core phải ở lại trong bộ nhớ suốt đời tiến trình */
     g_core = core;
     g_frontend_video = NULL;
@@ -107,7 +110,7 @@ Java_com_khuongdoan_gamecenter_player_CoreHooks_prepare(JNIEnv *env, jclass claz
     g_audio_frames = g_video_frames = 0;
     g_measure_start.tv_sec = 0;
     g_vm_pinned = false;
-    LOGI("Da trao JavaVM cho core, chay qua lop boc GL");
+    LOGI(set_java_vm != NULL ? "Da trao JavaVM cho core, chay qua lop boc GL" : "Core chay qua lop boc (mat na nut tay cam)");
     return JNI_TRUE;
 }
 
@@ -274,7 +277,36 @@ EXPORT void retro_run(void)
 FORWARD_VOID(retro_set_environment, (void *cb), (cb))
 FORWARD_VOID(retro_set_audio_sample, (void *cb), (cb))
 FORWARD_VOID(retro_set_input_poll, (void *cb), (cb))
-FORWARD_VOID(retro_set_input_state, (void *cb), (cb))
+
+/* ------------------------------------------------------------------ Tay cầm */
+
+/*
+ * LRPS2 chỉ hỏi các nút bằng một lần gọi lấy mặt nạ bit (RETRO_DEVICE_ID_JOYPAD_MASK), kể cả khi frontend chưa báo là
+ * hỗ trợ. LibretroDroid không trả lời kiểu hỏi đó (luôn 0) nên game không nhận nút nào. Lớp bọc gom mặt nạ từ 16 lần
+ * hỏi từng nút; mọi kiểu hỏi khác chuyển thẳng.
+ */
+#define DEVICE_JOYPAD 1
+#define JOYPAD_MASK_ID 256
+typedef int16_t (*input_state_t)(unsigned port, unsigned device, unsigned index, unsigned id);
+static input_state_t g_frontend_input;
+
+static int16_t proxy_input_state(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    if (g_frontend_input == NULL) return 0;
+    if (device != DEVICE_JOYPAD || id != JOYPAD_MASK_ID) return g_frontend_input(port, device, index, id);
+    unsigned mask = 0;
+    for (unsigned button = 0; button < 16; button++)
+        if (g_frontend_input(port, device, index, button)) mask |= 1u << button;
+    return (int16_t)mask;
+}
+
+EXPORT void retro_set_input_state(input_state_t cb)
+{
+    g_frontend_input = cb;
+    void (*f)(input_state_t) = (void (*)(input_state_t))sym("retro_set_input_state");
+    if (f) f(proxy_input_state);
+}
+
 FORWARD_VOID(retro_init, (void), ())
 FORWARD_VOID(retro_deinit, (void), ())
 FORWARD(unsigned, retro_api_version, (void), (), 1)

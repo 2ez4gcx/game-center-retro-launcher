@@ -10,8 +10,9 @@ bằng BIOS này qua hết các phim mở đầu, logo, menu chính, màn chọn
 diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
 
 **Trên Android (cùng ngày):**
-- Máy ảo x86_64 (`pcsx2_libretro_android.so` của buildbot libretro): core nhận BIOS, game chạy 60 khung hình/giây và lên
-  hình với `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
+- Máy ảo x86_64 (`pcsx2_libretro_android.so` của buildbot libretro), chạy trong app với thiết lập mặc định: game đạt 99–100%
+  tốc độ (đo theo tiếng) tới cả trận đấu 3D tự chơi; nút cảm ứng điều khiển được menu và trận đấu; game định dạng thẻ nhớ và
+  ghi save được; "lưu chỗ đang chơi" lúc thoát và chơi tiếp đúng chỗ đều chạy. Hình dựng bằng `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
   `GL_EXT_shader_io_blocks`.
 - Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
   tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện, dựng hình phần
@@ -68,7 +69,7 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Phía IOP: khung RPC (gắn, gọi, trả kết quả), nhận lệnh khởi động lại | chạy được với game |
 | Phía IOP: khởi động lại bằng IOPRP của game (bộ nạp IRX, thủ tục vào SYSMEM / LOADCORE) | chạy được với game |
 | Module nền của BIOS: GCIOP (intrman, dmacman, heaplib, secrman), GCVBLANK (vblank), GCSIFINI | chạy được; secrman chỉ là bản giả báo thành công |
-| Hình ảnh, tiếng, tay cầm của game | chạy được trên máy tính; trên Note 9 lên hình tới trận đấu 3D nhưng chưa đủ tốc độ (tiếng và tay cầm trên Note 9 chưa thử) |
+| Hình ảnh, tiếng, tay cầm của game | chạy được trên máy tính; trên Note 9 lên hình tới trận đấu 3D nhưng chưa đủ tốc độ (tiếng, tay cầm, thẻ nhớ trên Note 9 chưa thử; trên máy ảo đã thử) |
 
 ## Nguồn tham khảo
 
