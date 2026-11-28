@@ -153,6 +153,56 @@ static void saveBmp(const char* path)
 	fclose(f);
 }
 
+// Bắt lỗi truy cập bộ nhớ trong tiến trình: in khung hình đang chạy, địa chỉ lệnh lỗi so với đầu file core, địa chỉ bị truy cập
+static HMODULE g_core;
+static LONG WINAPI crashFilter(EXCEPTION_POINTERS* info)
+{
+	const EXCEPTION_RECORD* record = info->ExceptionRecord;
+	if(record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
+	uintptr_t address = (uintptr_t)record->ExceptionAddress;
+	MEMORY_BASIC_INFORMATION region;
+	// Lõi giả lập tự dùng lỗi truy cập cho fastmem / vùng mã dịch; chỉ báo khi không ai xử lý (bộ lọc cuối cùng)
+	printf("\n== SAP: khung %ld, lenh tai %p (core + 0x%llx), truy cap %p (%s)\n", g_frameNow, (void*)address,
+	       (unsigned long long)(address - (uintptr_t)g_core), (void*)record->ExceptionInformation[1],
+	       record->ExceptionInformation[0] == 1 ? "ghi" : "doc");
+	if(VirtualQuery((void*)address, &region, sizeof(region))) printf("== vung nho chua lenh: goc %p\n", region.AllocationBase);
+	// Thanh ghi và mã máy quanh lệnh lỗi: đủ để đoán lỗi nằm trong mã dịch của CPU nào
+	const CONTEXT* c = info->ContextRecord;
+	printf("== rax=%llx rbx=%llx rcx=%llx rdx=%llx rsi=%llx rdi=%llx rbp=%llx rsp=%llx\n", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi,
+	       c->Rdi, c->Rbp, c->Rsp);
+	printf("== r8=%llx r9=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx\n", c->R8, c->R9, c->R10, c->R11, c->R12,
+	       c->R13, c->R14, c->R15);
+	printf("== ma may:");
+	for(int i = -32; i < 32; i++) printf("%s%02x", i == 0 ? " | " : " ", ((const unsigned char*)address)[i]);
+	printf("\n== ngan xep:");
+	for(int i = 0; i < 12; i++) printf(" %llx", ((const unsigned long long*)c->Rsp)[i]);
+	printf("\n");
+	if(g_ram)
+	{
+		// Ngăn xếp của luồng máy khách quanh con trỏ ngăn xếp (rsi thường giữ $sp của máy khách trong mã dịch)
+		uint32_t sp = (uint32_t)c->Rsi & 0x01FFFFF0;
+		printf("== RAM may khach quanh %08x:", sp);
+		for(int i = 0; i < 96 && sp + i * 4 < 0x02000000; i++) printf("%s%08x", i % 8 == 0 ? "\n==   " : " ", *(uint32_t*)(g_ram + sp + i * 4));
+		printf("\n");
+		// Lịch sử ngoại lệ của kernel (tìm theo hai từ đánh dấu)
+		for(uint32_t a = 0; a < 0x100000; a += 4)
+		{
+			const uint32_t* h = (const uint32_t*)(g_ram + a);
+			if(h[0] != 0x54534948u || h[1] != 0x2159524Fu) continue;
+			printf("== lich su ngoai le (luong cause epc ra sp v1), moi nhat o cuoi:\n");
+			for(uint32_t i = 0; i < 16; i++)
+			{
+				const uint32_t* e = h + 3 + ((h[2] + i) % 16) * 6;
+				printf("==   %u %08x %08x %08x %08x %08x\n", e[0], e[1], e[2], e[3], e[4], e[5]);
+			}
+			break;
+		}
+	}
+	pumpGuestLog();
+	fflush(stdout);
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+
 #define SYM(name) GetProcAddress(core, name)
 
 int main(int argc, char** argv)
@@ -163,6 +213,8 @@ int main(int argc, char** argv)
 		return 2;
 	}
 	HMODULE core = LoadLibraryA(argv[1]);
+	g_core = core;
+	SetUnhandledExceptionFilter(crashFilter);
 	if(!core)
 	{
 		fprintf(stderr, "Khong nap duoc core %s (loi %lu)\n", argv[1], GetLastError());

@@ -253,6 +253,11 @@ static void resetThread(Thread* t, u32 arg)
 	t->waitType = WAIT_NONE;
 }
 
+// Gỡ lỗi: vòng nhớ 24 syscall gần nhất (số hiệu có dấu, luồng, nơi gọi, độ sâu lồng)
+#define TRACE_SIZE 24
+static u32 g_trace[TRACE_SIZE][4];
+static u32 g_traceNext;
+
 static void fatal(const char* what, Frame* f, u32 cause)
 {
 	bootPrint("KERNEL EE DUNG: ");
@@ -265,6 +270,46 @@ static void fatal(const char* what, Frame* f, u32 cause)
 	bootPrintHex(f->gpr[REG_RA].w[0]);
 	bootPrint(" v1=");
 	bootPrintHex(f->gpr[REG_V1].w[0]);
+	bootPrint(" sp=");
+	bootPrintHex(f->gpr[REG_SP].w[0]);
+	bootPrint(" luong=");
+	bootPrintDec(g_current ? (s32)(g_current - g_threads) : -1);
+	bootPrint(" ham=");
+	bootPrintHex(g_current ? g_current->func : 0);
+	bootPrint(" long=");
+	bootPrintDec((s32)g_nest);
+	bootPrint(" khung=");
+	bootPrintHex((u32)f);
+	if(g_current)
+	{
+		bootPrint(" ngan xep luong=");
+		bootPrintHex(g_current->stack);
+		bootPrint("+");
+		bootPrintHex(g_current->stackSize);
+		bootPrint(" uu tien=");
+		bootPrintDec(g_current->priority);
+	}
+	bootPrint("\nkernel: thanh ghi:");
+	for(u32 i = 0; i < 32; i++)
+	{
+		bootPrint(" ");
+		bootPrintHex(f->gpr[i].w[0]);
+	}
+	bootPrint(" status=");
+	bootPrintHex(f->status);
+	bootPrint("\nkernel: syscall gan nhat (so@luong:noi goi/long):");
+	for(u32 i = 0; i < TRACE_SIZE; i++)
+	{
+		const u32* entry = g_trace[(g_traceNext + i) % TRACE_SIZE];
+		bootPrint(" ");
+		bootPrintHex(entry[0]);
+		bootPrint("@");
+		bootPrintDec((s32)entry[1]);
+		bootPrint(":");
+		bootPrintHex(entry[2]);
+		bootPrint("/");
+		bootPrintDec((s32)entry[3]);
+	}
 	bootPrint("\n");
 	for(;;)
 	{
@@ -1092,13 +1137,17 @@ static void doInterrupt(u32 cause)
 			if(!(g_intcEnabled & (1u << line))) continue;
 			if(line == INTC_VBLANK_START)
 			{
-				// SetVSyncFlag: game nhờ kernel đặt cờ mỗi lần bắt đầu quét dọc
+				// SetVSyncFlag: game nhờ kernel đặt cờ vào lần bắt đầu quét dọc kế tiếp. Chỉ đặt MỘT lần rồi quên hai con trỏ:
+				// game thường đưa địa chỉ biến cục bộ trên ngăn xếp, ghi tiếp ở các lần quét dọc sau sẽ đè lên ngăn xếp
+				// của hàm khác (từng làm hỏng địa chỉ trả về của luồng phát phim).
 				if(g_vsyncFlag1) *(volatile u32*)g_vsyncFlag1 = 1;
 				if(g_vsyncFlag2)
 				{
 					((volatile u32*)g_vsyncFlag2)[0] = (REG32(GS_CSR) >> 13) & 1;
 					((volatile u32*)g_vsyncFlag2)[1] = 0;
 				}
+				g_vsyncFlag1 = 0;
+				g_vsyncFlag2 = 0;
 			}
 			runHandlers(g_intcHandlers[line], line);
 		}
@@ -1238,6 +1287,10 @@ typedef struct
 
 static u32 g_sifTags[SIF_MAX_TRANSFERS * 8] __attribute__((aligned(16)));
 static u32 g_sifHeaders[SIF_MAX_TRANSFERS * 4] __attribute__((aligned(16)));
+// Bản sao của các khối nhỏ (gói lệnh SIF): thư viện của game dùng lại bộ đệm gói ngay sau khi SifSetDma trả về,
+// trong khi DMA còn đang chạy, nên kernel phải gửi từ bản sao của mình
+#define SIF_COPY_SIZE 128
+static u8 g_sifCopies[SIF_MAX_TRANSFERS][SIF_COPY_SIZE] __attribute__((aligned(16)));
 static u32 g_sifRegs[32];
 static u32 g_sifLogCount;
 
@@ -1280,6 +1333,12 @@ static void sysSifSetDma(Frame* f)
 		tag[3] = 0;
 		tag[4] = quadwords | ((i + 1 < count) ? 0x30000000u : 0);
 		tag[5] = t->src & 0x1FFFFFFFu;
+		if(t->size > 0 && quadwords * 16 <= SIF_COPY_SIZE)
+		{
+			const u8* from = (const u8*)t->src;
+			for(u32 k = 0; k < quadwords * 16; k++) g_sifCopies[i][k] = k < (u32)t->size ? from[k] : 0;
+			tag[5] = (u32)g_sifCopies[i] & 0x1FFFFFFFu;
+		}
 		tag[6] = 0;
 		tag[7] = 0;
 		// Gỡ lỗi RPC: in mỗi lần gắn dịch vụ, và mỗi cặp (dịch vụ, số hàm) lần đầu được gọi
@@ -1588,12 +1647,38 @@ static void doSyscall(Frame* f)
 	// Số hiệu nằm ở $v1; bản gọi từ trong hàm xử lý ngắt (tên có chữ i ở đầu) dùng số âm
 	s32 number = (s32)f->gpr[REG_V1].w[0];
 	if(number < 0) number = -number;
+	g_trace[g_traceNext][0] = f->gpr[REG_V1].w[0];
+	g_trace[g_traceNext][1] = (u32)(g_current - g_threads);
+	g_trace[g_traceNext][2] = f->gpr[REG_RA].w[0]; // nơi gọi hàm bọc syscall
+	g_trace[g_traceNext][3] = g_nest;
+	g_traceNext = (g_traceNext + 1) % TRACE_SIZE;
 	g_syscallCount[number & 0xFF]++;
 	if(number < 0x100 && g_customSyscalls[number])
 	{
 		// Ghi lại vài chục lần gọi đầu để biết thư viện trong game dùng các syscall tự cài ra sao
 		static u32 logged;
 		u32 a0 = ARG(f, 0), a1 = ARG(f, 1), a2 = ARG(f, 2);
+		// Gỡ lỗi: in TRƯỚC khi gọi (trừ ba syscall dùng lúc khởi tạo), phòng khi hàm của game không quay về
+		static u32 preLogged;
+		if(number != 0x83 && number != 0x5A && number != 0x5B && preLogged < 16)
+		{
+			preLogged++;
+			bootPrint("kernel: sap goi syscall tu cai 0x");
+			bootPrintHex((u32)number);
+			bootPrint("(");
+			bootPrintHex(a0);
+			bootPrint(", ");
+			bootPrintHex(a1);
+			bootPrint(", ");
+			bootPrintHex(a2);
+			bootPrint(") ham ");
+			bootPrintHex(g_customSyscalls[number]);
+			bootPrint(" tu ");
+			bootPrintHex(f->gpr[REG_RA].w[0]);
+			bootPrint(" long=");
+			bootPrintDec((s32)g_nest);
+			bootPrint("\n");
+		}
 		ee_call_frame(g_customSyscalls[number], f);
 		// Các syscall hẹn giờ do game tự cài (0xFC-0xFF) và 0x08 được ghi thêm 12 lần nữa
 		static u32 alarmLogged;
@@ -1639,9 +1724,62 @@ static void doSyscall(Frame* f)
 
 static void relayIopLog(void);
 
+// Gỡ lỗi: lịch sử 8 ngoại lệ gần nhất đến từ mã của luồng (luồng, nguyên nhân, EPC, $ra, $sp, $v1)
+// (trình chạy thử tìm cấu trúc này trong RAM theo hai từ đánh dấu để in lịch sử khi chính lõi giả lập sập)
+#define HISTORY_SIZE 16
+static struct
+{
+	u32 magic[2];
+	u32 next;
+	u32 entries[HISTORY_SIZE][6];
+} g_hist;
+#define g_history g_hist.entries
+#define g_historyNext g_hist.next
+
+static void printHistory(void)
+{
+	bootPrint("kernel: lich su ngoai le (luong cause epc ra sp v1):");
+	for(u32 i = 0; i < HISTORY_SIZE; i++)
+	{
+		const u32* entry = g_history[(g_historyNext + i) % HISTORY_SIZE];
+		bootPrint("\nkernel:   ");
+		bootPrintDec((s32)entry[0]);
+		for(u32 k = 1; k < 6; k++)
+		{
+			bootPrint(" ");
+			bootPrintHex(entry[k]);
+		}
+	}
+	bootPrint("\n");
+}
+
 Frame* ee_exception(Frame* frame, u32 cause)
 {
 	relayIopLog();
+	{
+		// (ngoại lệ lồng trong kernel - syscall của hàm xử lý ngắt - được ghi với số luồng cộng 100 cho mỗi mức lồng)
+		u32* entry = g_history[g_historyNext];
+		g_historyNext = (g_historyNext + 1) % HISTORY_SIZE;
+		entry[0] = (u32)(g_current - g_threads) + (g_nest - 1) * 100;
+		entry[1] = cause;
+		entry[2] = frame->epc;
+		entry[3] = frame->gpr[REG_RA].w[0];
+		entry[4] = frame->gpr[REG_SP].w[0];
+		entry[5] = frame->gpr[REG_V1].w[0];
+	}
+	if(g_nest == 1)
+	{
+		// Mã của luồng game chỉ nằm trong 0x100000..0x2000000; luồng rỗi (số 0) chạy mã của kernel trong ROM
+		u32 epc = frame->epc;
+		// (đoạn thoát luồng của kernel nằm trong ROM; mã kernel mà thư viện trong game tự chép nằm ở 0x80070000..0x80080000)
+		int inRom = epc >= 0xBFC00000u && epc < 0xBFC80000u;
+		int inGameKernelCode = epc >= 0x80070000u && epc < 0x80080000u;
+		if(g_current != &g_threads[0] && (epc < 0x00082000u || epc >= RAM_SIZE) && !inRom && !inGameKernelCode)
+		{
+			printHistory();
+			fatal("luong chay o dia chi bat thuong", frame, cause);
+		}
+	}
 	u32 code = (cause >> 2) & 31;
 	if(code == 8)
 	{
@@ -1651,7 +1789,10 @@ Frame* ee_exception(Frame* frame, u32 cause)
 	else if(code == 0)
 		doInterrupt(cause);
 	else
+	{
+		printHistory();
 		fatal("ngoai le khong xu ly", frame, cause);
+	}
 
 	// Chỉ đổi luồng khi ngoại lệ này đến từ mã của luồng; ngoại lệ lồng trong kernel quay về đúng chỗ cũ
 	if(g_nest == 1)
@@ -1740,6 +1881,8 @@ void ee_kernel_start(void)
 	for(u8* p = _bss_start; p < _bss_end; p++) *p = 0;
 
 	bootPrint("Game Center PS2 BIOS: kernel EE khoi dong\n");
+	g_hist.magic[0] = 0x54534948u;
+	g_hist.magic[1] = 0x2159524Fu;
 
 	ee_set_status(SR_CU0 | SR_CU1 | SR_CU2 | SR_EXL);
 
