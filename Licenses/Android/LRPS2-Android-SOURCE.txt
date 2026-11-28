@@ -1,0 +1,20 @@
+LRPS2 (core PS2 của bản Android, bản libretro của PCSX2)
+Giấy phép: GNU General Public License phiên bản 3 hoặc mới hơn (xem Licenses/Core-LICENSES/lrps2.txt)
+Mã nguồn gốc: https://github.com/libretro/ps2
+
+Bản arm64 (điện thoại, máy tính bảng) trong APK do Game Center tự dựng từ mã nguồn trên, CÓ SỬA ĐỔI:
+  - Bản mã nguồn: commit 34e06fccbda3c601ee71dc131050807545855821 (27/11/2026)
+  - Bản vá của Game Center: thư mục android/lrps2 trong mã nguồn Game Center
+    (https://github.com/2ez4gcx/game-center-retro-launcher)
+      0001-cop2-macro-quen-hang-so-VI.patch (28/11/2026): bộ dịch mã arm64 quên các hằng số của thanh ghi VI
+      trước mỗi lệnh COP2 dịch riêng lẻ; không có sửa đổi này, lệnh VLQI / VSQI / VLQD / VSQD đọc ghi sai địa chỉ
+      và game đứng ở cảnh 3D.
+  - Cách dựng lại: tools/build-android-lrps2.ps1 trong mã nguồn Game Center.
+
+Bản x86_64 (máy ảo Android) là bản dựng sẵn của libretro buildbot, không sửa đổi.
+
+BIOS PS2 đóng trong APK (assets/System/pcsx2/bios/gamecenter-ps2-bios.bin)
+  Do Game Center tự viết từ đầu (mã nguồn: thư mục bios/ps2), không có mã hay dữ liệu của Sony.
+  Giấy phép: GPL-3.0, như bản Android của Game Center.
+  Giao diện giữa các module tham khảo tài liệu và mã nguồn mở của ps2sdk (Academic Free License 2.0,
+  https://github.com/ps2dev/ps2sdk); không chép mã của ps2sdk.

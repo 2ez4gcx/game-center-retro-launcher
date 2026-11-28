@@ -1,0 +1,18 @@
+diff --git a/pcsx2/arm64/aVU_Macro.inl b/pcsx2/arm64/aVU_Macro.inl
+index 5c061e9..f533ae7 100644
+--- a/pcsx2/arm64/aVU_Macro.inl
++++ b/pcsx2/arm64/aVU_Macro.inl
+@@ -101,6 +101,13 @@ static void setupMacroOp(int mode)
+ 	microVU0.prog.IRinfo.curPC = 0;
+ 	microVU0.code = cpuRegs.code;
+ 	memset(&microVU0.prog.IRinfo.info[0], 0, sizeof(microVU0.prog.IRinfo.info[0]));
++	/* Game Center: a macro op is compiled on its own, so nothing is known about
++	 * the VI registers at this point. Without this, the constant a previous macro
++	 * IADDI's analysis pass recorded stays valid for ever (constReg is only
++	 * cleared at microprogram block entry), and LQI/LQD/SQI/SQD fold their
++	 * address from it (mVUoptimizeConstantAddr) although the EE may have changed
++	 * the register since: the access goes to a stale VU0 memory address. */
++	memset(microVU0.prog.IRinfo.constReg, 0, sizeof(microVU0.prog.IRinfo.constReg));
+ 
+ 	/* M5.3 Q read (x86 setupMacroOp 38-40). The *q ALU forms (0x111) read Q from
+ 	 * memory before running; DIV/SQRT/RSQRT (0x112) only write Q, so they skip this.

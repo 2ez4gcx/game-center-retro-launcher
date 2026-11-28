@@ -47,4 +47,9 @@ if ($cores -contains 'ppsspp_libretro') {
     Remove-Item $zip
 }
 
+# Core PS2 cho arm64 phải dựng từ mã nguồn có bản vá của dự án: bản của buildbot làm game đứng ở cảnh 3D
+if ($Abis -contains 'arm64-v8a' -and $cores -contains 'pcsx2_libretro') {
+    Write-Warning 'PS2 trên arm64: chạy tools/build-android-lrps2.ps1 để thay libpcsx2_libretro_android.so bằng bản có bản vá (xem android/lrps2).'
+}
+
 Get-ChildItem (Join-Path $root 'src/GameCenter.Android/cores') -Recurse -File | ForEach-Object { '{0,8:N1} MB  {1}' -f ($_.Length / 1MB), $_.FullName.Substring($root.Length + 1) }

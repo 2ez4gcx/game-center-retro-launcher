@@ -230,8 +230,15 @@ static LONG WINAPI crashFilter(EXCEPTION_POINTERS* info)
 static void stateFile(void* core, const char* path, int load)
 {
 	size_t size = ((size_t (*)(void))SYM("retro_serialize_size"))();
-	void* data = malloc(size);
 	FILE* f = fopen(path, load ? "rb" : "wb");
+	// Cỡ trạng thái đổi theo lúc chạy: khi nạp thì đọc theo cỡ file
+	if(load && f)
+	{
+		fseek(f, 0, SEEK_END);
+		size = (size_t)ftell(f);
+		fseek(f, 0, SEEK_SET);
+	}
+	void* data = malloc(size);
 	bool ok = false;
 	if(f && data)
 	{
@@ -309,8 +316,13 @@ int main(int argc, char** argv)
 
 	void (*run)(void) = (void (*)(void))SYM("retro_run");
 	g_ram = (uint8_t*)((void* (*)(unsigned))SYM("retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM);
+	// Nạp trạng thái sau vài khung hình đầu, khi máy ảo đã chạy
 	for(int o = 0; o < g_optCount; o++)
-		if(!strncmp(g_opts[o], "load=", 5)) stateFile(core, g_opts[o] + 5, 1);
+	{
+		if(strncmp(g_opts[o], "load=", 5)) continue;
+		for(int i = 0; i < 5; i++) run();
+		stateFile(core, g_opts[o] + 5, 1);
+	}
 	// Tham số "fps=<N>": cứ N khung hình in tốc độ chạy (khung hình mỗi giây thật)
 	long fpsEvery = 0;
 	for(int o = 0; o < g_optCount; o++)
