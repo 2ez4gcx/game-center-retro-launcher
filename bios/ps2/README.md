@@ -7,25 +7,25 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 Đang ở mốc đầu. **Chưa chạy được game.**
 
-Đã kiểm chứng (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026): core nhận một ROM 4 MB theo đúng bố cục dưới đây
-(`RESET`, `ROMDIR`, `ROMVER`), báo `Bios Found: USA v01.00(28/11/2026) Console` và chạy mã ở đầu ROM; mã thử (dịch tay,
-khoảng 30 lệnh) ghi được một dòng vào vùng nhật ký trong RAM. Mã C trong `src/` và `build.ps1` **chưa dựng được lần nào**
-vì máy chưa có trình biên dịch MIPS.
+Đã kiểm chứng (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026, Zig 0.17.1): `build.ps1` dựng ROM 4 MB từ mã trong `src/`;
+core báo `Bios Found: USA v01.00(28/11/2026) Console`, chạy mã ở đầu ROM và mã C in được dòng
+`Game Center PS2 BIOS: EE khoi dong` vào vùng nhật ký trong RAM.
 
 | Phần | Tình trạng |
 |---|---|
-| Ảnh ROM (bảng thư mục, `RESET`, `ROMVER`) | bố cục đã kiểm chứng; `build.ps1` chưa chạy được |
-| Mã khởi động phía EE | bản dịch tay chạy được; bản C chưa dựng |
+| Ảnh ROM (bảng thư mục, `RESET`, `ROMVER`) | xong |
+| Mã khởi động phía EE | chạy được, in dòng log đầu tiên |
 | Kernel EE (luồng, semaphore, ngắt, SIF) | chưa viết |
 | Trình nạp game (EELOAD) | chưa viết |
 | Kernel IOP và các module trong ROM | chưa viết |
 
 ## Dựng
 
-Cần LLVM có đích MIPS (`clang`, `ld.lld`, `llvm-objcopy`). Bản LLVM chính thức cho Windows không có đích MIPS.
+Cần Zig (ziglang.org; đã thử 0.17.1): script dùng `zig cc`, `zig ld.lld`, `zig objcopy` với đích `mipsel-freestanding`.
+Bản LLVM chính thức cho Windows không có đích MIPS nên không dùng được.
 
 ```powershell
-./bios/ps2/build.ps1 -Llvm <thư mục LLVM> -Out external/build/bios
+./bios/ps2/build.ps1 -Zig <đường dẫn zig.exe> -Out external/build/bios
 ```
 
 Kết quả: `gamecenter-ps2-bios.bin` (4 MB). Đặt vào `<thư mục system>/pcsx2/bios/` của core.

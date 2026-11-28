@@ -1,37 +1,37 @@
 ﻿# Dựng BIOS PS2 của Game Center (mã tự viết, không có mã Sony) thành một file ROM 4 MB cho core PCSX2.
-# Cần LLVM có đích MIPS (clang, ld.lld, llvm-objcopy). Bản LLVM chính thức cho Windows KHÔNG có đích MIPS.
-#   ./bios/ps2/build.ps1 -Llvm external/toolchain/clang+llvm-23.1.6-x86_64-pc-windows-msvc -Out external/build/bios
+# Cần Zig (ziglang.org): dùng clang, ld.lld và objcopy đi kèm, có sẵn đích MIPS. Đã thử với Zig 0.17.1.
+# (Bản LLVM chính thức cho Windows không có đích MIPS.)
+#   ./bios/ps2/build.ps1 -Zig external/toolchain/zig-x86_64-windows-0.17.1/zig.exe -Out external/build/bios
 param(
-    [Parameter(Mandatory = $true)][string]$Llvm,
+    [Parameter(Mandatory = $true)][string]$Zig,
     [string]$Out = (Join-Path $PSScriptRoot 'out'),
     # 14 ký tự: phiên bản (4), vùng (A = Mỹ), loại máy (C = máy thường), ngày (năm tháng ngày)
     [string]$RomVer = '0100AC20261128'
 )
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'src'
-$bin = Join-Path $Llvm 'bin'
 $obj = Join-Path $Out 'obj'
 New-Item -ItemType Directory -Force $obj | Out-Null
 
-$flags = @('--target=mipsel-unknown-elf', '-march=mips2', '-mno-abicalls', '-fno-pic', '-G0', '-msoft-float',
-    '-ffreestanding', '-fno-builtin', '-nostdlib', '-nostdinc', '-Os', '-Wall', '-Werror', "-I$src")
+$flags = @('-target', 'mipsel-freestanding-none', '-mcpu=mips2', '-mno-abicalls', '-fno-pic', '-mno-gpopt', '-msoft-float',
+    '-ffreestanding', '-fno-builtin', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-nostdlib', '-nostdinc', '-Os', '-Wall', '-Werror', "-I$src")
 
 function Invoke-Tool([string]$tool, [string[]]$toolArgs) {
-    & (Join-Path $bin $tool) @toolArgs
-    if ($LASTEXITCODE -ne 0) { throw "$tool lỗi (mã $LASTEXITCODE)" }
+    & $Zig $tool @toolArgs
+    if ($LASTEXITCODE -ne 0) { throw "zig $tool lỗi (mã $LASTEXITCODE)" }
 }
 
 # Biên dịch một nhóm file nguồn thành ảnh nhị phân chạy ở địa chỉ ghi trong script liên kết
 function Build-Image([string]$name, [string[]]$sources, [string]$script) {
     $objects = foreach ($source in $sources) {
         $o = Join-Path $obj ([IO.Path]::GetFileName($source) + '.o')
-        Invoke-Tool 'clang.exe' ($flags + @('-c', (Join-Path $src $source), '-o', $o))
+        Invoke-Tool 'cc' ($flags + @('-c', (Join-Path $src $source), '-o', $o))
         $o
     }
     $elf = Join-Path $obj "$name.elf"
-    Invoke-Tool 'ld.lld.exe' (@('-T', (Join-Path $src $script), '-o', $elf, '--no-warn-rwx-segments') + $objects)
+    Invoke-Tool 'ld.lld' (@('-T', (Join-Path $src $script), '-o', $elf) + $objects)
     $image = Join-Path $obj "$name.bin"
-    Invoke-Tool 'llvm-objcopy.exe' @('-O', 'binary', '-j', '.text', $elf, $image)
+    Invoke-Tool 'objcopy' @('-O', 'binary', '-j', '.text', $elf, $image)
     [IO.File]::ReadAllBytes($image)
 }
 
@@ -62,7 +62,7 @@ foreach ($file in $files) {
     if ($offset + $file.Data.Length -gt $rom.Length) { throw 'ROM vượt quá 4 MB' }
     [Array]::Copy($file.Data, 0, $rom, $offset, $file.Data.Length)
     '{0,-10} {1,8:X} {2,8}' -f $file.Name, $offset, $file.Data.Length
-    $offset += [Math]::Ceiling($file.Data.Length / 16) * 16
+    $offset += [int]([Math]::Ceiling($file.Data.Length / 16) * 16)
 }
 $romPath = Join-Path $Out 'gamecenter-ps2-bios.bin'
 [IO.File]::WriteAllBytes($romPath, $rom)
