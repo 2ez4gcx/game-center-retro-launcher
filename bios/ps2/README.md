@@ -5,10 +5,20 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 ## Tình trạng
 
-BIOS đã đưa được game (Naruto Ultimate Ninja 2) vào vòng lặp chính: nạp ELF từ đĩa, khởi tạo kernel và SIF, khởi động lại IOP
-bằng ảnh `IOPRP310.IMG` của game, để game nạp 9 module riêng (tay cầm, thẻ nhớ, âm thanh). Game chạy khoảng 17 luồng và gửi
-dữ liệu vẽ mỗi khung hình. **Nhưng màn hình vẫn đen**: core xuất khung 640x448 toàn màu đen suốt 12000 khung đã thử; chưa
-biết nguyên nhân (nghi phần phát phim mở đầu chờ dữ liệu, hoặc thiết lập hiển thị của GS). Chưa thử trên Android.
+**Trên máy tính (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026, chế độ dịch mã):** game Naruto Ultimate Ninja 2 chạy
+bằng BIOS này qua hết các phim mở đầu, logo, menu chính, màn chọn chế độ, cắt cảnh cốt truyện và trận đấu 3D ở chế độ trình
+diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
+
+**Trên Android (cùng ngày, `pcsx2_libretro_android.so` của buildbot libretro):**
+- Máy ảo x86_64: core nhận BIOS, game chạy 60 khung hình/giây và lên hình với `pcsx2_renderer=Software (SW)`. Bộ dựng hình
+  OpenGL không dùng được ở đó vì GL của máy ảo thiếu `GL_EXT_shader_io_blocks`.
+- Galaxy Note 9 (arm64, Mali-G72, OpenGL ES 3.2): bộ dựng hình OpenGL chạy, game lên hình, nhưng **chỉ đạt 10–22 khung
+  hình/giây trong các phim mở đầu (17–37% tốc độ)**, không nhanh hơn Play!. Sau khoảng 9 phút, lúc game sắp vào cảnh 3D đầu
+  tiên, core báo `microVU0: Unknown Micro VU opcode called (ffffffff)` rồi đứng (1 khung hình/giây, màn hình đen). Lỗi này
+  không xảy ra trên x86_64; chưa biết do bộ dịch mã arm64 của core hay do BIOS.
+
+Hai lỗi lớn đã sửa trên đường tới đây: `SetGsCrt` phải lập trình SMODE1 / SYNCV thì bit FIELD của GS mới đổi (phim mới hiện);
+`SetVSyncFlag` chỉ được ghi cờ một lần rồi quên con trỏ (game đưa địa chỉ biến cục bộ, ghi mãi sẽ đè lên ngăn xếp luồng khác).
 
 Điều đã thấy khi chạy game: thư viện trong game tự cài syscall riêng bằng SetSyscall, chép mã kernel của nó vào
 0x80075000 và 0x80076000 (hẹn giờ, TLB) và 0x28 byte vào 0x82000, rồi dò bộ nhớ kernel để tìm bảng syscall. Kernel này đã
@@ -33,7 +43,7 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Phía IOP: khung RPC (gắn, gọi, trả kết quả), nhận lệnh khởi động lại | chạy được với game |
 | Phía IOP: khởi động lại bằng IOPRP của game (bộ nạp IRX, thủ tục vào SYSMEM / LOADCORE) | chạy được với game |
 | Module nền của BIOS: GCIOP (intrman, dmacman, heaplib, secrman), GCVBLANK (vblank), GCSIFINI | chạy được; secrman chỉ là bản giả báo thành công |
-| Hình ảnh của game | chưa có: khung hình đen |
+| Hình ảnh, tiếng, tay cầm của game | chạy được trên máy tính; trên Note 9 chậm và đứng ở cảnh 3D đầu tiên |
 
 ## Nguồn tham khảo
 
@@ -52,6 +62,7 @@ Bản LLVM chính thức cho Windows không có đích MIPS nên không dùng đ
 ```
 
 Kết quả: `gamecenter-ps2-bios.bin` (4 MB). Đặt vào `<thư mục system>/pcsx2/bios/` của core.
+Bản đã dựng nằm ở `bios/ps2/dist/` và được đóng vào APK Android (assets/System/pcsx2/bios); dựng lại thì chép đè vào đó.
 
 ## Thử trên máy tính
 
