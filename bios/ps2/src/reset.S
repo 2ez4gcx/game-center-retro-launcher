@@ -34,3 +34,18 @@ iop_reset:
 	nop
 1:	b	1b
 	nop
+
+# Vectơ ngoại lệ của IOP khi CPU còn dùng vectơ trong ROM (trước khi module GCIOP đặt vectơ vào RAM):
+# mọi ngoại lệ ở giai đoạn này đều là lỗi, in ra nguyên nhân rồi dừng.
+	.org 0x180
+	mfc0	$a0, $13
+	mfc0	$a1, $14
+	move	$a2, $ra
+	lui	$sp, 0x8019
+	ori	$sp, $sp, 0xe000
+	lui	$t9, %hi(iop_rom_exception)
+	addiu	$t9, $t9, %lo(iop_rom_exception)
+	jalr	$t9
+	nop
+1:	b	1b
+	nop

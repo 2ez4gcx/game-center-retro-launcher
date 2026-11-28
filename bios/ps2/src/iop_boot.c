@@ -12,27 +12,27 @@ struct IopLog
 
 #define LOG ((volatile struct IopLog*)IOP_LOG_ADDR)
 
-static void putChar(char c)
+void iopPutChar(char c)
 {
 	LOG->text[LOG->written % IOP_LOG_SIZE] = c;
 	LOG->written++;
 }
 
-static void print(const char* text)
+void iopPrint(const char* text)
 {
-	while(*text) putChar(*text++);
+	while(*text) iopPutChar(*text++);
 }
 
-static void printHex(u32 value, int digits)
+void iopPrintHex(u32 value, int digits)
 {
 	static const char table[] = "0123456789abcdef";
-	for(int shift = (digits - 1) * 4; shift >= 0; shift -= 4) putChar(table[(value >> shift) & 15]);
+	for(int shift = (digits - 1) * 4; shift >= 0; shift -= 4) iopPutChar(table[(value >> shift) & 15]);
 }
 
 static u8 g_sector[2048] __attribute__((aligned(16)));
 
 // Đọc các sector 2048 byte từ đĩa vào RAM của IOP, chờ tới khi xong. Trả về 0 nếu được.
-static int readSectors(u32 lsn, u32 count, void* buffer)
+int iopReadSectors(u32 lsn, u32 count, void* buffer)
 {
 	while(!(REG8(CDVD_NREADY) & 0x40))
 	{
@@ -58,6 +58,8 @@ static int readSectors(u32 lsn, u32 count, void* buffer)
 	REG8(CDVD_INTR_STAT) = 1;
 	return REG8(CDVD_ERROR) ? -1 : 0;
 }
+
+void iop_reboot(const char* command);
 
 static u32 g_eeReceive; // vùng nhận gói lệnh phía EE, do EE báo trong gói khởi tạo
 
@@ -125,9 +127,9 @@ static void rpcEnd(const u32* packet, u32 command, u32 server, u32 resultBytes, 
 static void rpcBind(const u32* packet)
 {
 	u32 service = packet[8];
-	print("IOP: RPC gan dich vu ");
-	printHex(service, 8);
-	print("\n");
+	iopPrint("IOP: RPC gan dich vu ");
+	iopPrintHex(service, 8);
+	iopPrint("\n");
 	// "Con trỏ dịch vụ" trả về cho game chỉ để game gửi lại trong mỗi lời gọi: dùng luôn số hiệu dịch vụ
 	rpcEnd(packet, SIF_CMD_RPC_BIND, service, 0, 0);
 }
@@ -145,21 +147,21 @@ static void rpcCall(const u32* packet)
 	for(u32 i = 0; i < (resultSize + 3) / 4; i++) result[i] = 0;
 	if(rpcService(service, function, send, sendSize, result, resultSize) != 0)
 	{
-		print("IOP: RPC chua viet: dich vu ");
-		printHex(service, 8);
-		print(" ham ");
-		printHex(function, 8);
-		print(" gui ");
-		printHex(sendSize, 4);
-		print(" nhan ");
-		printHex(resultSize, 4);
-		print(" du lieu:");
+		iopPrint("IOP: RPC chua viet: dich vu ");
+		iopPrintHex(service, 8);
+		iopPrint(" ham ");
+		iopPrintHex(function, 8);
+		iopPrint(" gui ");
+		iopPrintHex(sendSize, 4);
+		iopPrint(" nhan ");
+		iopPrintHex(resultSize, 4);
+		iopPrint(" du lieu:");
 		for(u32 i = 0; i < 6 && i * 4 < sendSize; i++)
 		{
-			print(" ");
-			printHex(send[i], 8);
+			iopPrint(" ");
+			iopPrintHex(send[i], 8);
 		}
-		print("\n");
+		iopPrint("\n");
 	}
 	rpcEnd(packet, SIF_CMD_RPC_CALL, service, resultSize, eeResult);
 }
@@ -172,16 +174,16 @@ static void sifHandle(const u32* packet)
 	if(command == SIF_CMD_INIT && option == 0)
 	{
 		g_eeReceive = packet[4];
-		print("IOP: SIF khoi tao, vung nhan cua EE = ");
-		printHex(g_eeReceive, 8);
-		print("\n");
+		iopPrint("IOP: SIF khoi tao, vung nhan cua EE = ");
+		iopPrintHex(g_eeReceive, 8);
+		iopPrint("\n");
 	}
 	else if(command == SIF_CMD_INIT)
 	{
 		// Thư viện RPC của game chờ ô trạng thái số 0 khác 0 thì mới chạy tiếp
 		u32 reply[6] = {0x18, 0, SIF_CMD_SET_SREG, 0, 0, 1};
 		sifSend(reply, 6, 0, 0, 0);
-		print("IOP: SIF RPC khoi tao, da tra loi\n");
+		iopPrint("IOP: SIF RPC khoi tao, da tra loi\n");
 	}
 	else if(command == SIF_CMD_RPC_BIND)
 		rpcBind(packet);
@@ -189,23 +191,24 @@ static void sifHandle(const u32* packet)
 		rpcCall(packet);
 	else if(command == SIF_CMD_RESET)
 	{
-		print("IOP: lenh khoi dong lai IOP: ");
-		print((const char*)(packet + 6));
-		print("\n");
+		iopPrint("IOP: lenh khoi dong lai IOP: ");
+		iopPrint((const char*)(packet + 6));
+		iopPrint("\n");
+		iop_reboot((const char*)(packet + 6));
 	}
 	else
 	{
-		print("IOP: goi SIF chua xu ly, lenh ");
-		printHex(command, 8);
-		print(" ");
-		printHex(option, 8);
-		print(" du lieu:");
+		iopPrint("IOP: goi SIF chua xu ly, lenh ");
+		iopPrintHex(command, 8);
+		iopPrint(" ");
+		iopPrintHex(option, 8);
+		iopPrint(" du lieu:");
 		for(int i = 4; i < 10; i++)
 		{
-			print(" ");
-			printHex(packet[i], 8);
+			iopPrint(" ");
+			iopPrintHex(packet[i], 8);
 		}
-		print("\n");
+		iopPrint("\n");
 	}
 }
 
@@ -213,19 +216,19 @@ void iop_boot(void)
 {
 	LOG->written = 0;
 	LOG->magic = IOP_LOG_MAGIC;
-	print("IOP: khoi dong, loai dia 0x");
-	printHex(REG8(CDVD_DISC_TYPE), 2);
-	print("\n");
+	iopPrint("IOP: khoi dong, loai dia 0x");
+	iopPrintHex(REG8(CDVD_DISC_TYPE), 2);
+	iopPrint("\n");
 
 	// Sector 16 của đĩa ISO 9660 là bảng mô tả đĩa: tên đĩa nằm ở byte 40, dài 32 byte
-	if(readSectors(16, 1, g_sector) == 0)
+	if(iopReadSectors(16, 1, g_sector) == 0)
 	{
-		print("IOP: doc duoc sector 16, ten dia: ");
-		for(int i = 40; i < 72; i++) putChar((char)g_sector[i]);
-		print("\n");
+		iopPrint("IOP: doc duoc sector 16, ten dia: ");
+		for(int i = 40; i < 72; i++) iopPutChar((char)g_sector[i]);
+		iopPrint("\n");
 	}
 	else
-		print("IOP: doc sector 16 THAT BAI\n");
+		iopPrint("IOP: doc sector 16 THAT BAI\n");
 
 	// Phục vụ trình nạp game phía EE: đọc sector theo yêu cầu vào vùng đệm
 	volatile u32* mailbox = (volatile u32*)(0xA0000000u + MAILBOX_OFFSET);
@@ -249,7 +252,19 @@ void iop_boot(void)
 		if(mailbox[MAILBOX_COMMAND / 4] != MAILBOX_CMD_READ) continue;
 		u32 count = mailbox[MAILBOX_COUNT / 4];
 		if(count > MAILBOX_MAX_SECTORS) count = MAILBOX_MAX_SECTORS;
-		mailbox[MAILBOX_RESULT / 4] = (u32)readSectors(mailbox[MAILBOX_LSN / 4], count, (void*)(0xA0000000u + MAILBOX_DATA_OFFSET));
+		mailbox[MAILBOX_RESULT / 4] = (u32)iopReadSectors(mailbox[MAILBOX_LSN / 4], count, (void*)(0xA0000000u + MAILBOX_DATA_OFFSET));
 		mailbox[MAILBOX_COMMAND / 4] = 0;
 	}
+}
+
+// Ngoại lệ của IOP trong lúc vectơ còn nằm trong ROM (xem reset.S)
+void iop_rom_exception(u32 cause, u32 epc, u32 ra)
+{
+	iopPrint("IOP: NGOAI LE cause=");
+	iopPrintHex(cause, 8);
+	iopPrint(" epc=");
+	iopPrintHex(epc, 8);
+	iopPrint(" ra=");
+	iopPrintHex(ra, 8);
+	iopPrint("\n");
 }

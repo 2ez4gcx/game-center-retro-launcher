@@ -27,7 +27,7 @@
 // RAM của IOP nhìn từ phía EE (2 MB, địa chỉ vật lý 0x1C000000)
 #define EE_IOP_RAM 0xBC000000u
 // Vùng nhật ký của mã phía IOP (xem iop_hw.h), nhìn từ phía EE
-#define EE_IOP_LOG (EE_IOP_RAM + 0x10000u)
+#define EE_IOP_LOG (EE_IOP_RAM + 0x1AE000u)
 #define IOP_LOG_MAGIC 0x47434C47u
 #define IOP_LOG_SIZE 0xFF8u
 

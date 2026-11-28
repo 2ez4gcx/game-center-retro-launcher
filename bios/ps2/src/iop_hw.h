@@ -24,8 +24,9 @@ typedef int s32;
 #define IOP_DMA3_CHCR 0xBF8010B8u
 #define IOP_DMA_PCR 0xBF8010F0u
 
-// Vùng nhật ký của IOP trong RAM của IOP (địa chỉ vật lý 0x10000); kernel EE đọc qua 0xBC010000 và chép sang nhật ký chung
-#define IOP_LOG_ADDR 0xA0010000u
+// Vùng nhật ký của IOP trong RAM của IOP (địa chỉ vật lý 0x1AE000, 4 KB cuối vùng nhớ của module GCIOP nên không bị cấp cho module khác sau khi
+// IOP khởi động lại); kernel EE đọc qua 0xBC1AE000 và chép sang nhật ký chung
+#define IOP_LOG_ADDR 0xA01AE000u
 #define IOP_LOG_MAGIC 0x47434C47u
 #define IOP_LOG_SIZE 0xFF8u
 
@@ -56,3 +57,10 @@ typedef int s32;
 #define SIF_CMD_SET_SREG 0x80000001u
 #define SIF_CMD_INIT 0x80000002u
 #define SIF_CMD_RESET 0x80000003u
+
+// Bộ điều khiển ngắt của IOP
+#define IOP_I_STAT 0xBF801070u // ghi 0 vào bit nào thì xóa cờ đó
+#define IOP_I_MASK 0xBF801074u
+#define IOP_I_CTRL 0xBF801078u // công tắc ngắt chung: đọc xong tự về 0 (tắt), ghi 1 để bật
+#define IOP_DMA_DICR 0xBF8010F4u  // ngắt DMA kênh 0-6: bit 16-22 cho phép, bit 23 cho phép chung, bit 24-30 cờ (ghi 1 để xóa)
+#define IOP_DMA_DICR2 0xBF801574u // như trên cho kênh 7-12

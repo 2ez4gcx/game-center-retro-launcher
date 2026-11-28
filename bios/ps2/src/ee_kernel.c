@@ -749,6 +749,11 @@ static void removeHandler(Frame* f, Handler** lists)
 
 static void sysAddIntcHandler(Frame* f)
 {
+	bootPrint("kernel: AddIntcHandler nguon ");
+	bootPrintHex(ARG(f, 0));
+	bootPrint(" ham ");
+	bootPrintHex(ARG(f, 1));
+	bootPrint("\n");
 	addHandler(f, g_intcHandlers);
 }
 
@@ -777,6 +782,14 @@ static void sysRemoveDmacHandler(Frame* f)
 static void setIntcMask(Frame* f, int enable)
 {
 	u32 bit = 1u << (ARG(f, 0) & 15);
+	static u32 logged;
+	if(logged < 24)
+	{
+		logged++;
+		bootPrint(enable ? "kernel: EnableIntc nguon " : "kernel: DisableIntc nguon ");
+		bootPrintHex(ARG(f, 0));
+		bootPrint("\n");
+	}
 	if(((g_intcEnabled & bit) != 0) == (enable != 0))
 	{
 		setResult(f, 0);
@@ -793,9 +806,6 @@ static void setDmacMask(Frame* f, int enable)
 {
 	u32 bit = 0x10000u << (ARG(f, 0) & 15);
 	u32 enabled = REG32(EE_DMAC_STAT) & bit;
-	bootPrint(enable ? "kernel: EnableDmac kenh " : "kernel: DisableDmac kenh ");
-	bootPrintHex(ARG(f, 0));
-	bootPrint("\n");
 	if((enabled != 0) == (enable != 0))
 	{
 		setResult(f, 0);
@@ -858,6 +868,14 @@ static void doInterrupt(u32 cause)
 					bootPrintHex(g_frame->epc);
 					bootPrint(" ra=");
 					bootPrintHex(g_frame->gpr[REG_RA].w[0]);
+					// Ô gỡ lỗi của module GCIOP phía IOP: số syscall, dịch vụ cuối, nơi gọi cuối, số ngắt; rồi EPC và Cause của ngoại lệ cuối
+					bootPrint(" iop:");
+					static const u32 probes[] = {0x7E0, 0x7E4, 0x7E8, 0x7EC, 0x404, 0x40C};
+					for(u32 i = 0; i < sizeof(probes) / 4; i++)
+					{
+						bootPrint(" ");
+						bootPrintHex(REG32(EE_IOP_RAM + probes[i]));
+					}
 					bootPrint("\n");
 				}
 			}
@@ -1264,7 +1282,11 @@ static void doSyscall(Frame* f)
 		static u32 logged;
 		u32 a0 = ARG(f, 0), a1 = ARG(f, 1), a2 = ARG(f, 2);
 		ee_call_frame(g_customSyscalls[number], f);
-		if(logged < 40)
+		// Các syscall hẹn giờ do game tự cài (0xFC-0xFF) và 0x08 được ghi thêm 12 lần nữa
+		static u32 alarmLogged;
+		int isAlarm = (number >= 0xFC || number == 0x08) && alarmLogged < 12;
+		if(isAlarm) alarmLogged++;
+		if(logged < 40 || isAlarm)
 		{
 			logged++;
 			bootPrint("kernel: syscall tu cai 0x");
@@ -1336,6 +1358,7 @@ static void relayIopLog(void)
 	volatile u32* header = (volatile u32*)EE_IOP_LOG;
 	if(header[0] != IOP_LOG_MAGIC) return;
 	u32 written = header[1];
+	if(written < read) read = 0; // IOP vừa lập lại nhật ký (sau khi khởi động lại)
 	if(written - read > IOP_LOG_SIZE) read = written - IOP_LOG_SIZE;
 	char text[2] = {0, 0};
 	for(; read != written; read++)
@@ -1348,7 +1371,10 @@ static void relayIopLog(void)
 // Chạy khi không còn luồng nào sẵn sàng
 static void idleMain(void)
 {
-	for(;;) relayIopLog();
+	// Không chép nhật ký của IOP ở đây: luồng này bị ngắt được, mà phần xử lý ngoại lệ cũng chép (hàm chép không chạy chồng được)
+	for(;;)
+	{
+	}
 }
 
 // ---- Khởi động ----
@@ -1422,6 +1448,8 @@ void ee_kernel_start(void)
 	REG32(EE_INTC_STAT) = REG32(EE_INTC_STAT);
 	REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT);
 	REG32(EE_D_CTRL) = REG32(EE_D_CTRL) | 1; // bật bộ điều khiển DMA
+	// Báo cho IOP biết phía EE đã sẵn sàng dùng SIF: SIFMAN của game chờ cờ này mỗi lần IOP khởi động
+	REG32(EE_SIF_MSFLG) = 0x10000;
 
 	// Luồng rỗi (id 0): chạy khi không còn luồng nào sẵn sàng
 	Thread* idle = &g_threads[0];

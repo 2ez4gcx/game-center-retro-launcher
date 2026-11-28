@@ -177,6 +177,17 @@ int main(int argc, char** argv)
 	{
 		run();
 		pumpGuestLog();
+		// Tham số "shots=<N>": cứ N khung hình lưu một ảnh shot-<số khung>.bmp
+		for(int o = 0; o < g_optCount; o++)
+		{
+			long every = strncmp(g_opts[o], "shots=", 6) ? 0 : atol(g_opts[o] + 6);
+			if(every > 0 && (i + 1) % every == 0)
+			{
+				char name[64];
+				snprintf(name, sizeof(name), "shot-%05ld.bmp", i + 1);
+				saveBmp(name);
+			}
+		}
 	}
 	printf("== da chay %ld khung, core goi video %ld lan, khung cuoi %ux%u\n", g_frames, g_videoFrames, g_width, g_height);
 	fflush(stdout);
