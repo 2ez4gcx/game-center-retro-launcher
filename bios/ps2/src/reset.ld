@@ -14,7 +14,7 @@ SECTIONS
 	_ee_kernel_stack_top = .;
 
 	/* Biến của mã phía IOP: nằm trong RAM của IOP (bộ nhớ riêng, 2 MB), không cần xóa về 0 lúc khởi động */
-	. = 0x80100000;
+	. = 0x800C0000;
 	.iopbss (NOLOAD) : { *iop_*(.bss .bss.* .sbss .sbss.* COMMON) }
 
 	/DISCARD/ : { *(.eh_frame) *(.eh_frame_hdr) *(.reginfo) *(.MIPS.abiflags) *(.comment) *(.pdr) *(.gnu.attributes) *(.mdebug*) }

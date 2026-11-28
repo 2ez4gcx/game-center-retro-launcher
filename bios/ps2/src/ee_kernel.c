@@ -116,6 +116,12 @@ static u32 g_vsyncFlag2;
 static u32 g_unknownLogged[8];
 static u8 g_idleStack[1024] __attribute__((aligned(16)));
 
+// Tham số dòng lệnh của chương trình đang chạy (ExecPS2 chép vào, InitMainThread trao lại cho crt0 của game)
+#define EXEC_MAX_ARGS 16
+static s32 g_execArgc;
+static u32 g_execArgOffsets[EXEC_MAX_ARGS];
+static char g_execArgText[256];
+
 extern u8 _data_rom[], _data_start[], _data_end[], _bss_start[], _bss_end[];
 
 #define ARG(f, n) ((f)->gpr[REG_A0 + (n)].w[0])
@@ -523,6 +529,16 @@ static void sysInitMainThread(Frame* f)
 	t->gp = ARG(f, 0);
 	t->stack = stack;
 	t->stackSize = size;
+
+	// Vùng tham số của crt0: số tham số, 16 con trỏ, rồi 256 byte chữ
+	u32* args = (u32*)ARG(f, 3);
+	if(args)
+	{
+		char* text = (char*)(args + 1 + EXEC_MAX_ARGS);
+		for(u32 i = 0; i < sizeof(g_execArgText); i++) text[i] = g_execArgText[i];
+		args[0] = (u32)g_execArgc;
+		for(s32 i = 0; i < g_execArgc; i++) args[1 + i] = (u32)(text + g_execArgOffsets[i]);
+	}
 	setResult(f, (s32)((stack + size - 0x20) & ~15u));
 }
 
@@ -888,6 +904,65 @@ static void sysExit(Frame* f)
 	fatal("chuong trinh goi Exit", f, 0);
 }
 
+// ---- Chạy chương trình ----
+
+// ExecPS2(entry, gp, argc, argv): bỏ hết luồng, semaphore và hàm xử lý ngắt của chương trình cũ,
+// rồi chạy chương trình mới trong luồng chính.
+static void sysExecPS2(Frame* f)
+{
+	u32 entry = ARG(f, 0);
+	u32 gp = ARG(f, 1);
+	s32 argc = (s32)ARG(f, 2);
+	const u32* argv = (const u32*)ARG(f, 3);
+
+	// Chép tham số trước khi đụng tới bộ nhớ của chương trình cũ
+	u32 used = 0;
+	if(argc > EXEC_MAX_ARGS) argc = EXEC_MAX_ARGS;
+	if(argc < 0 || !argv) argc = 0;
+	g_execArgc = 0;
+	for(s32 i = 0; i < argc; i++)
+	{
+		const char* text = (const char*)argv[i];
+		u32 length = 0;
+		while(text[length]) length++;
+		if(used + length + 1 > sizeof(g_execArgText)) break;
+		g_execArgOffsets[i] = used;
+		for(u32 j = 0; j <= length; j++) g_execArgText[used + j] = text[j];
+		used += length + 1;
+		g_execArgc++;
+	}
+
+	for(u32 id = 2; id < MAX_THREADS; id++)
+	{
+		Thread* t = &g_threads[id];
+		if(!t->used || t == g_current) continue;
+		detachThread(t);
+		t->used = 0;
+	}
+	for(u32 id = 0; id < MAX_SEMAS; id++) g_semas[id].used = 0;
+	for(u32 id = 0; id < MAX_HANDLERS; id++) g_handlers[id].used = 0;
+	for(u32 i = 0; i < 16; i++) g_intcHandlers[i] = g_dmacHandlers[i] = 0;
+	REG32(EE_INTC_MASK) = REG32(EE_INTC_MASK);
+	REG32(EE_DMAC_STAT) = REG32(EE_DMAC_STAT) & 0xFFFF0000u;
+	g_vsyncFlag1 = g_vsyncFlag2 = 0;
+
+	// Luồng đang gọi trở thành luồng chính của chương trình mới, ưu tiên cao nhất.
+	// Ngăn xếp tạm ở cuối RAM; crt0 của game sẽ khai báo ngăn xếp thật qua InitMainThread.
+	Thread* t = g_current;
+	unready(t);
+	t->func = entry;
+	t->gp = gp;
+	t->stack = RAM_SIZE - 0x1000;
+	t->stackSize = 0x1000;
+	t->initPriority = 0;
+	resetThread(t, (u32)g_execArgc);
+	setReg(&t->frame, REG_A1, 0);
+	makeReady(t);
+	bootPrint("kernel: ExecPS2 ");
+	bootPrintHex(entry);
+	bootPrint("\n");
+}
+
 // ---- Bảng syscall ----
 
 typedef void (*SyscallFn)(Frame*);
@@ -895,6 +970,7 @@ typedef void (*SyscallFn)(Frame*);
 static const SyscallFn g_syscalls[0x80] = {
     [0x02] = sysSetGsCrt,
     [0x04] = sysExit,
+    [0x07] = sysExecPS2,
     [0x10] = sysAddIntcHandler,
     [0x11] = sysRemoveIntcHandler,
     [0x12] = sysAddDmacHandler,
@@ -1036,6 +1112,36 @@ static void installVector(u32 address)
 	code[3] = 0;
 }
 
+// Tìm một file trong ROM theo bảng thư mục (mỗi mục 16 byte: tên 10 byte, cỡ thông tin phụ 2 byte, cỡ file 4 byte;
+// các file nằm nối nhau từ đầu ROM, mỗi file bắt đầu ở bội số của 16). Trả về địa chỉ, 0 nếu không có.
+static const u8* romFind(const char* name, u32* size)
+{
+	const u8* rom = (const u8*)0xBFC00000u;
+	const u8* entry = rom;
+	while(!(entry[0] == 'R' && entry[1] == 'E' && entry[2] == 'S' && entry[3] == 'E' && entry[4] == 'T' && entry[5] == 0))
+	{
+		entry += 16;
+		if(entry >= rom + 0x400000) return 0;
+	}
+	u32 offset = 0;
+	for(; entry[0]; entry += 16)
+	{
+		u32 fileSize = (u32)entry[12] | ((u32)entry[13] << 8) | ((u32)entry[14] << 16) | ((u32)entry[15] << 24);
+		u32 i = 0;
+		while(i < 10 && name[i] && entry[i] == (u8)name[i]) i++;
+		if(i < 10 ? (name[i] == 0 && entry[i] == 0) : (name[i] == 0))
+		{
+			*size = fileSize;
+			return rom + offset;
+		}
+		offset += (fileSize + 15) & ~15u;
+	}
+	return 0;
+}
+
+#define EELOAD_ADDRESS 0x00082000u
+#define EELOAD_AREA 0x20000u
+
 void ee_kernel_start(void)
 {
 	// Biến có giá trị đầu được chép từ ROM sang RAM, phần còn lại xóa về 0
@@ -1067,12 +1173,25 @@ void ee_kernel_start(void)
 	idle->frame.status = SR_IDLE;
 	makeReady(idle);
 
-	// Luồng chính (id 1): tạm thời chạy chương trình tự thử; sau này là trình nạp game
+	// Trình nạp game: chép từ ROM vào RAM ở 0x82000
+	u32 loaderSize = 0;
+	const u8* loader = romFind("EELOAD", &loaderSize);
+	if(!loader || loaderSize > EELOAD_AREA)
+	{
+		bootPrint("kernel: khong co EELOAD trong ROM\n");
+		for(;;)
+		{
+		}
+	}
+	u8* loaderRam = (u8*)(0x80000000u + EELOAD_ADDRESS);
+	for(u32 i = 0; i < EELOAD_AREA; i++) loaderRam[i] = i < loaderSize ? loader[i] : 0;
+
+	// Luồng chính (id 1): chạy trình nạp game ở chế độ người dùng
 	Thread* mainThread = &g_threads[1];
 	mainThread->used = 1;
-	mainThread->func = (u32)ee_selftest_main;
-	mainThread->stack = 0x00100000u;
-	mainThread->stackSize = 0x4000;
+	mainThread->func = EELOAD_ADDRESS;
+	mainThread->stack = 0x000F0000u;
+	mainThread->stackSize = 0x10000;
 	mainThread->initPriority = 1;
 	resetThread(mainThread, 0);
 	makeReady(mainThread);

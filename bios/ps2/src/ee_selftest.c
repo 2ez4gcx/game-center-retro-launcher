@@ -1,5 +1,5 @@
 // BIOS PS2 của Game Center: chương trình tự thử kernel EE, chạy như luồng chính ở chế độ người dùng.
-// Chỉ gọi kernel qua syscall, như một game. In "selftest: XONG" nếu mọi bước đúng.
+// Chỉ gọi kernel qua syscall, như một game. In "selftest: XONG" nếu mọi bước đúng; trả về số phép kiểm sai.
 #include "ee_hw.h"
 #include "ee_kernel.h"
 
@@ -68,7 +68,7 @@ static s32 onVblank(u32 cause, u32 arg)
 	return 0;
 }
 
-void ee_selftest_main(void)
+s32 ee_selftest_main(void)
 {
 	bootPrint("selftest: bat dau\n");
 	check("GetThreadId", ee_sys(0x2F, 0, 0, 0, 0), 1);
@@ -109,8 +109,5 @@ void ee_selftest_main(void)
 	check("RemoveIntcHandler", ee_sys(0x11, INTC_VBLANK_START, (u32)handlerId, 0, 0), 0);
 
 	bootPrint(g_failures ? "selftest: CO LOI\n" : "selftest: XONG\n");
-	ee_sys(0x32, 0, 0, 0, 0); // ngủ mãi: chỉ còn luồng rỗi
-	for(;;)
-	{
-	}
+	return g_failures;
 }

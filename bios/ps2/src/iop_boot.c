@@ -1,6 +1,7 @@
 // BIOS PS2 của Game Center: phần khởi động phía IOP. Mã do dự án tự viết, không dùng mã của Sony.
 // IOP là CPU R3000 (MIPS I): các file iop_*.c được dịch riêng cho MIPS I và không gọi sang mã của EE.
 #include "iop_hw.h"
+#include "mailbox.h"
 
 struct IopLog
 {
@@ -76,7 +77,16 @@ void iop_boot(void)
 	else
 		print("IOP: doc sector 16 THAT BAI\n");
 
+	// Phục vụ trình nạp game phía EE: đọc sector theo yêu cầu vào vùng đệm
+	volatile u32* mailbox = (volatile u32*)(0xA0000000u + MAILBOX_OFFSET);
+	mailbox[MAILBOX_COMMAND / 4] = 0;
+	mailbox[MAILBOX_READY / 4] = MAILBOX_MAGIC;
 	for(;;)
 	{
+		if(mailbox[MAILBOX_COMMAND / 4] != MAILBOX_CMD_READ) continue;
+		u32 count = mailbox[MAILBOX_COUNT / 4];
+		if(count > MAILBOX_MAX_SECTORS) count = MAILBOX_MAX_SECTORS;
+		mailbox[MAILBOX_RESULT / 4] = (u32)readSectors(mailbox[MAILBOX_LSN / 4], count, (void*)(0xA0000000u + MAILBOX_DATA_OFFSET));
+		mailbox[MAILBOX_COMMAND / 4] = 0;
 	}
 }

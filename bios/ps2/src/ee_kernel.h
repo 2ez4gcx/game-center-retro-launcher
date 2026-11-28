@@ -70,6 +70,8 @@ void ee_thread_exit_stub(void);
 void ee_idle_loop(void);
 u32 ee_get_status(void);
 void ee_set_status(u32 value);
+
+// Trong ee_user.S: gọi syscall từ mã chạy ở chế độ người dùng
 s32 ee_sys(s32 number, u32 a0, u32 a1, u32 a2, u32 a3);
 
 // Trong ee_log.c
@@ -81,5 +83,5 @@ void bootPrintDec(s32 value);
 void ee_kernel_start(void);
 Frame* ee_exception(Frame* frame, u32 cause);
 
-// Trong ee_selftest.c: chương trình thử chạy như luồng chính ở chế độ người dùng
-void ee_selftest_main(void);
+// Trong ee_selftest.c: chương trình tự thử, trình nạp game gọi trước khi nạp game
+s32 ee_selftest_main(void);

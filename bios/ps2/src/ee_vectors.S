@@ -194,18 +194,6 @@ ee_set_status:
 	jr	$ra
 	nop
 
-# s32 ee_sys(number, a0, a1, a2, a3): gọi một syscall (cho chương trình thử viết bằng C)
-	.globl ee_sys
-ee_sys:
-	move	$v1, $a0
-	move	$a0, $a1
-	move	$a1, $a2
-	move	$a2, $a3
-	lw	$a3, 16($sp)
-	syscall
-	jr	$ra
-	nop
-
 	.bss
 	.globl g_nest
 	.globl g_frame

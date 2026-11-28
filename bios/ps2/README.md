@@ -5,7 +5,8 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy ph�
 
 ## Tình trạng
 
-Lõi kernel EE đã chạy và tự thử đạt. **Chưa chạy được game** (chưa có trình nạp game và phía IOP).
+BIOS đã nạp được file ELF của game từ đĩa và chạy những lệnh đầu tiên của game. **Chưa chạy được game**: game dừng ở các
+syscall chưa viết, và chưa có phần SIF / khởi động lại IOP mà mọi game cần.
 
 Đã kiểm chứng (28/11/2026, `pcsx2_libretro.dll` bản 27/11/2026, Zig 0.17.1): `build.ps1` dựng ROM 4 MB từ mã trong `src/`;
 core báo `Bios Found: USA v01.00(28/11/2026) Console` và chạy mã ở đầu ROM. Chương trình tự thử (`src/ee_selftest.c`,
@@ -17,8 +18,8 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Ảnh ROM (bảng thư mục, `RESET`, `ROMVER`) | xong |
 | Mã khởi động phía EE | xong |
 | Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
-| Kernel EE: SIF, hẹn giờ (alarm), ExecPS2 / LoadExecPS2, TLB | chưa viết |
-| Trình nạp game (EELOAD) | chưa viết |
+| Kernel EE: SIF, hẹn giờ (alarm), SetSyscall, LoadExecPS2, TLB | chưa viết |
+| Trình nạp game (EELOAD): đọc ISO 9660, SYSTEM.CNF, nạp ELF, ExecPS2 | chạy được với đĩa Naruto (khởi động nhanh của PCSX2 nhận ra) |
 | Phía IOP: khởi động, nhật ký, đọc sector từ đĩa game | chạy được (đọc đúng tên đĩa ở sector 16) |
 | Phía IOP: nhận lệnh SIF, khởi động lại bằng IOPRP của game, module trong ROM | chưa viết |
 

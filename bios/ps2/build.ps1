@@ -45,9 +45,10 @@ function Build-Image([string]$name, [string[]]$sources, [string]$script) {
 # Các file trong ROM, theo thứ tự. RESET phải đứng đầu (CPU bắt đầu chạy từ byte đầu của ROM);
 # ROMDIR là bảng thư mục, được điền sau khi biết đủ danh sách.
 $files = [System.Collections.Generic.List[object]]::new()
-$files.Add(@{ Name = 'RESET'; Data = (Build-Image 'reset' @('reset.S', 'ee_vectors.S', 'ee_kernel.c', 'ee_log.c', 'ee_lib.c', 'ee_selftest.c', 'iop_boot.c') 'reset.ld') })
+$files.Add(@{ Name = 'RESET'; Data = (Build-Image 'reset' @('reset.S', 'ee_vectors.S', 'ee_kernel.c', 'ee_log.c', 'ee_lib.c', 'iop_boot.c') 'reset.ld') })
 $files.Add(@{ Name = 'ROMDIR'; Data = $null })
 $files.Add(@{ Name = 'ROMVER'; Data = [Text.Encoding]::ASCII.GetBytes($RomVer + "`n`0") })
+$files.Add(@{ Name = 'EELOAD'; Data = (Build-Image 'eeload' @('eeload_entry.S', 'eeload.c', 'ee_selftest.c', 'ee_log.c', 'ee_lib.c', 'ee_user.S') 'eeload.ld') })
 
 # Bảng thư mục: mỗi mục 16 byte (tên 10 byte, cỡ thông tin phụ 2 byte, cỡ file 4 byte), kết thúc bằng mục rỗng
 $dirSize = ($files.Count + 1) * 16
