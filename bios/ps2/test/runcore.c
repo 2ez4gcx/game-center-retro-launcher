@@ -117,6 +117,14 @@ static long g_frameNow;
 static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id)
 {
 	if(port != 0 || device != RETRO_DEVICE_JOYPAD) return 0;
+	// Core hỏi mọi nút một lần bằng mặt nạ bit: gom từ các lần hỏi từng nút
+	if(id == RETRO_DEVICE_ID_JOYPAD_MASK)
+	{
+		int16_t mask = 0;
+		for(unsigned button = 0; button < 16; button++)
+			if(inputState(port, device, index, button)) mask |= (int16_t)(1 << button);
+		return mask;
+	}
 	for(int o = 0; o < g_optCount; o++)
 	{
 		if(strncmp(g_opts[o], "press=", 6)) continue;
