@@ -25,8 +25,27 @@ public sealed class Gamepad
     public event Action<PadButton>? Pressed;
     public event Action<bool>? ConnectionChanged;
     public bool IsConnected => _controllers.Count > 0;
-    /// <summary>Tạm ngừng phát sự kiện (ví dụ khi đang chơi game).</summary>
-    public bool Suspended { get; set; }
+    /// <summary>
+    /// Tạm ngừng phát sự kiện (khi đang chơi game: RetroArch tự đọc tay cầm). Trong lúc đó chỉ còn kiểm tra cắm / rút
+    /// tay cầm mỗi giây một lần thay vì 25 lần, để launcher nằm nền không ăn CPU và pin suốt buổi chơi.
+    /// </summary>
+    public bool Suspended
+    {
+        get => _suspended;
+        set { _suspended = value; UpdateInterval(); }
+    }
+    private bool _suspended;
+
+    // Đọc nút 25 lần/giây khi đang dùng launcher bằng tay cầm; không có tay cầm hoặc đang chơi game thì chậm lại
+    private static readonly TimeSpan ActiveInterval = TimeSpan.FromMilliseconds(40);
+    private static readonly TimeSpan IdleInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan SuspendedInterval = TimeSpan.FromSeconds(1);
+
+    private void UpdateInterval()
+    {
+        var interval = _suspended ? SuspendedInterval : _controllers.Count == 0 ? IdleInterval : ActiveInterval;
+        if (_timer.Interval != interval) _timer.Interval = interval;
+    }
 
     private static readonly (SDL_GameControllerButton Sdl, PadButton Pad)[] Map =
     {
@@ -57,7 +76,7 @@ public sealed class Gamepad
             Log.Warn("Thiếu thư viện SDL2, tắt điều khiển launcher bằng tay cầm: " + ex.Message);
         }
 
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Input, (_, _) => Poll());
+        _timer = new DispatcherTimer(IdleInterval, DispatcherPriority.Input, (_, _) => Poll());
         if (_available) _timer.Start();
     }
 
@@ -113,6 +132,7 @@ public sealed class Gamepad
         if (c == IntPtr.Zero) return;
         int id = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c));
         _controllers[id] = c;
+        UpdateInterval();
         Log.Info($"Tay cầm đã cắm: {SDL_GameControllerName(c)}");
         ConnectionChanged?.Invoke(true);
     }
@@ -121,6 +141,7 @@ public sealed class Gamepad
     {
         if (!_controllers.Remove(instanceId, out var c)) return;
         SDL_GameControllerClose(c);
+        UpdateInterval();
         ConnectionChanged?.Invoke(IsConnected);
     }
 }

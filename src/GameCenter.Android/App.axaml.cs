@@ -18,6 +18,11 @@ public partial class App : Avalonia.Application
     public static PlatformCatalog Catalog { get; private set; } = null!;
     public static GameDatabase Db { get; private set; } = null!;
 
+    private static GameCenter.Core.Scanning.FileHashCache? _hashes;
+    /// <summary>Mã file game nhớ giữa các lần quét: quét lại không phải đọc lại cả thư viện (đỡ tốn pin, nhanh hơn).</summary>
+    public static GameCenter.Core.Scanning.FileHashCache Hashes =>
+        _hashes != null && _hashes.FilePath == Paths.HashCacheFile ? _hashes : _hashes = new(Paths.HashCacheFile);
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()

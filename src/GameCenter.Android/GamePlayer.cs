@@ -72,7 +72,13 @@ public sealed class GamePlayer
         // Game nhiều đĩa: nhớ đĩa đang dùng, cạnh thẻ nhớ (bản máy tính: RetroArch tự ghi file .ldci cùng chỗ)
         if (game.DiscCount > 1) intent.PutExtra("discFile", Path.Combine(saves.SavesDir, saves.ContentName + ".disc"));
         intent.PutExtra("saveStateOnExit", useStates);
-        var options = CoreOptions(plan.CorePath!, paths);
+        bool powerSaving = PowerSaving;
+        var options = CoreOptions(plan.CorePath!, paths, powerSaving);
+        // Chỉ báo khi tiết kiệm pin thật sự làm khác đi (máy mạnh, core có tăng độ phân giải)
+        if (powerSaving && HasEnhancements(Path.GetFileName(plan.CorePath!)) && IsStrongDevice)
+            intent.PutExtra("textPowerSave", Loc.T("android.power_save"));
+        intent.PutExtra("textHot", Loc.T("android.too_hot"));
+        Log.Info($"Tiết kiệm pin: {powerSaving}");
         intent.PutExtra("variables", options.Where(o => !o.StartsWith("shader=", StringComparison.Ordinal) && !o.StartsWith("env.", StringComparison.Ordinal)).ToArray());
         intent.PutExtra("shader", options.LastOrDefault(o => o.StartsWith("shader=", StringComparison.Ordinal))?["shader=".Length..] ?? "");
         // Dòng "env.TÊN=giá trị" trong core-options.txt: biến môi trường cho core (dùng khi thử nghiệm)
@@ -152,9 +158,9 @@ public sealed class GamePlayer
     /// là cách phóng hình lên màn hình (sharp / lcd / crt / default). Người rành máy có thể ghi đè bằng file
     /// Config/core-options.txt trong thư mục dữ liệu, mỗi dòng một "khóa=giá trị" (dòng bắt đầu bằng # là ghi chú).
     /// </summary>
-    internal static List<string> CoreOptions(string corePath, GameCenter.Core.Config.AppPaths paths)
+    internal static List<string> CoreOptions(string corePath, GameCenter.Core.Config.AppPaths paths, bool powerSaving = false)
     {
-        var options = new List<string>(DefaultCoreOptions(Path.GetFileName(corePath)));
+        var options = new List<string>(DefaultCoreOptions(Path.GetFileName(corePath), powerSaving));
         try
         {
             var file = Path.Combine(paths.ConfigDir, "core-options.txt");
@@ -172,17 +178,43 @@ public sealed class GamePlayer
     /// - PS1: dựng hình 3D ở độ phân giải gấp đôi. PSP: độ phân giải gấp đôi (960x544). Hai mục này chỉ bật trên máy đủ
     ///   mạnh (<see cref="IsStrongDevice"/>); máy yếu giữ độ phân giải gốc để không tụt tốc độ.
     /// - PS2 (Play!): không có tùy chọn nào giúp nhanh hơn; để nguyên độ phân giải gốc.
+    /// - Máy đang tiết kiệm pin (<see cref="PowerSaving"/>): bỏ tăng độ phân giải, GPU làm ít hơn hẳn (PSP gấp đôi là
+    ///   vẽ gấp 4 số điểm ảnh).
     /// </summary>
-    private static string[] DefaultCoreOptions(string core)
+    private static string[] DefaultCoreOptions(string core, bool powerSaving)
     {
         bool Is(string name) => core.Contains(name, StringComparison.OrdinalIgnoreCase);
         // Game thùng: không để giữ START lâu là vào menu kỹ thuật của máy thùng
         if (Is("fbneo")) return new[] { "fbneo-diagnostic-input=None", "shader=sharp" };
         if (Is("fceumm") || Is("snes9x") || Is("gambatte") || Is("mgba") || Is("genesis_plus_gx")) return new[] { "shader=sharp" };
-        if (Is("pcsx_rearmed") && IsStrongDevice)
+        bool enhance = IsStrongDevice && !powerSaving;
+        if (Is("pcsx_rearmed") && enhance)
             return new[] { "pcsx_rearmed_neon_enhancement_enable=enabled", "pcsx_rearmed_neon_enhancement_no_main=enabled" };
-        if (Is("ppsspp") && IsStrongDevice) return new[] { "ppsspp_internal_resolution=960x544" };
+        if (Is("ppsspp") && enhance) return new[] { "ppsspp_internal_resolution=960x544" };
         return Array.Empty<string>();
+    }
+
+    private static bool HasEnhancements(string core) =>
+        core.Contains("pcsx_rearmed", StringComparison.OrdinalIgnoreCase) || core.Contains("ppsspp", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Người chơi muốn tiết kiệm pin: bật "Tiết kiệm pin" của máy, hoặc (Android 13+) chọn chế độ game "Tiết kiệm pin"
+    /// cho Game Center trong bảng điều khiển game. Đọc lại mỗi lần mở game nên bật / tắt có tác dụng ngay lần chơi sau.
+    /// </summary>
+    internal static bool PowerSaving
+    {
+        get
+        {
+            try
+            {
+                var context = Application.Context;
+                if ((context.GetSystemService(Context.PowerService) as Android.OS.PowerManager)?.IsPowerSaveMode == true) return true;
+                if (OperatingSystem.IsAndroidVersionAtLeast(33)
+                    && (context.GetSystemService(Context.GameService) as GameManager)?.GameMode == (int)GameMode.Battery) return true;
+            }
+            catch (Exception ex) { Log.Warn($"Không đọc được chế độ pin: {ex.Message}"); }
+            return false;
+        }
     }
 
     /// <summary>Máy đủ mạnh để tăng độ phân giải: từ 8 nhân xử lý và 4 GB RAM trở lên (ngưỡng ước lượng, chưa đo trên máy yếu).</summary>

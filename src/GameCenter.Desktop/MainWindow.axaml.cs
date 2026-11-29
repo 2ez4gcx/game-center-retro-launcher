@@ -282,9 +282,16 @@ public partial class MainWindow : Window
             var scanner = new GameScanner(App.Catalog, App.Paths.GamesDir, App.Paths.PlaylistsDir, App.Paths.BiosDir)
             {
                 ManualDiscGroups = DiscGroups.Load(App.Paths).Groups,
+                Hashes = App.Hashes,
             };
-            var summary = await Task.Run(() => App.Db.ApplyScan(scanner.Scan()));
-            Log.Info($"Quét xong: {summary}");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var summary = await Task.Run(() =>
+            {
+                var result = App.Db.ApplyScan(scanner.Scan());
+                scanner.Hashes!.Save(prune: true);
+                return result;
+            });
+            Log.Info($"Quét xong trong {watch.ElapsedMilliseconds} ms: {summary}");
             ImportBios(scanner.BiosFiles);
             Reload();
             if (!silent)

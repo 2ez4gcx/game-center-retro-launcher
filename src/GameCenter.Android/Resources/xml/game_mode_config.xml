@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13+: trong bảng điều khiển game của máy (Game Dashboard / Game Booster) người chơi chọn được chế độ
+     "Tiết kiệm pin" cho Game Center; GamePlayer đọc chế độ đó và bỏ tăng độ phân giải. Không cho hệ thống tự hạ độ
+     phân giải hay khóa khung hình: Game Center tự quyết theo từng hệ máy. -->
+<game-mode-config xmlns:android="http://schemas.android.com/apk/res/android"
+    android:supportsBatteryGameMode="true"
+    android:supportsPerformanceGameMode="false"
+    android:allowGameDownscaling="false"
+    android:allowGameFpsOverride="false" />
