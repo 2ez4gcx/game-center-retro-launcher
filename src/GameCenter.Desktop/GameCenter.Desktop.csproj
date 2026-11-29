@@ -10,6 +10,8 @@
     <Product>Game Center</Product>
     <Version>0.4.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Biểu tượng của file GameCenter.exe; vẽ bằng tools/make-icons.py -->
+    <ApplicationIcon>..\..\assets\gamecenter.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
   </PropertyGroup>
@@ -20,6 +22,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <!-- SDL2: đọc tay cầm trên Windows, macOS, Linux (kèm thư viện native) -->
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.82" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Biểu tượng cửa sổ (thanh tác vụ, Alt+Tab) -->
+    <AvaloniaResource Include="..\..\assets\gamecenter.ico" Link="Assets\gamecenter.ico" />
   </ItemGroup>
 
   <ItemGroup>

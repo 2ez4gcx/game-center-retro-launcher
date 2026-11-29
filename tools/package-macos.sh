@@ -67,6 +67,10 @@ test -f "$EMU/System/PPSSPP/ppge_atlas.zim"
 echo "==> Giấy phép"
 curl -fL "https://raw.githubusercontent.com/libretro/RetroArch/v$RA_VERSION/COPYING" -o "$BIN/Licenses/RetroArch-LICENSE.txt"
 
+echo "==> Biểu tượng"
+mkdir -p "$APP/Contents/Resources"
+cp "$ROOT/assets/gamecenter.icns" "$APP/Contents/Resources/gamecenter.icns"
+
 echo "==> Info.plist"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -80,6 +84,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleExecutable</key><string>GameCenter</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>gamecenter</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
     <key>NSHighResolutionCapable</key><true/>
