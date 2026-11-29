@@ -90,7 +90,7 @@ $log = if (Test-Path $logFile) { Get-Content $logFile -Raw } else { '' }
 Write-Host $log
 Check (-not $app.HasExited) 'Game Center đang chạy'
 Check ($log -match 'Ngôn ngữ: vi') 'dùng ngôn ngữ đã chọn khi cài (vi)'
-Check ($log -match 'Quét xong: .*Added = 1') 'tự quét và nhận ra game NES'
+Check ($log -match 'Quét xong[^:]*: .*Added = 1') 'tự quét và nhận ra game NES'
 Check ($log -notmatch '\bERROR\b') 'log không có lỗi'
 Stop-Process -Id $app.Id -Force
 Check (Test-Path (Join-Path $Dir 'Database\games.db')) 'tạo database trong thư mục cài'
