@@ -963,16 +963,24 @@ public sealed class GameScanner
         return i < 0 ? path : path[..(i + 4)];
     }
 
-    private static string? HashFile(string path)
+    /// <summary>Nhớ mã file giữa các lần quét (null: lần nào cũng đọc lại cả file).</summary>
+    public FileHashCache? Hashes { get; init; }
+
+    private string? HashFile(string path)
     {
         try
         {
             var fi = new FileInfo(path);
             if (fi.Length > MaxHashSize) return null;
+            return Hashes != null ? Hashes.Get(fi, Compute) : Compute(fi);
+        }
+        catch { return null; }
+
+        static string? Compute(FileInfo fi)
+        {
             using var fs = fi.OpenRead();
             return Crc32.ComputeHex(fs);
         }
-        catch { return null; }
     }
 
     /// <summary>

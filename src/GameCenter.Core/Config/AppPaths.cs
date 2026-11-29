@@ -49,6 +49,8 @@ public sealed class AppPaths
     public string CoreOptionsCfg => Path.Combine(ConfigDir, "retroarch-core-options.cfg");
     public string DatabaseDir => Path.Combine(DataDir, "Database");
     public string DatabaseFile => Path.Combine(DatabaseDir, "games.db");
+    /// <summary>Mã CRC32 của file game đã tính ở lần quét trước (<see cref="Scanning.FileHashCache"/>).</summary>
+    public string HashCacheFile => Path.Combine(DatabaseDir, "file-hashes.txt");
     public string LogsDir => Path.Combine(DataDir, "Logs");
     public string LogFile => Path.Combine(LogsDir, "gamecenter.log");
     public string BackupsDir => Path.Combine(DataDir, "Backups");

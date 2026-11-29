@@ -378,9 +378,16 @@ public sealed class MainView : UserControl
             var scanner = new GameScanner(App.Catalog, App.Paths.GamesDir, App.Paths.PlaylistsDir, App.Paths.BiosDir)
             {
                 ManualDiscGroups = DiscGroups.Load(App.Paths).Groups,
+                Hashes = App.Hashes,
             };
-            var summary = await Task.Run(() => App.Db.ApplyScan(scanner.Scan()));
-            Log.Info($"Quét xong: {summary}");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var summary = await Task.Run(() =>
+            {
+                var result = App.Db.ApplyScan(scanner.Scan());
+                scanner.Hashes!.Save(prune: true);
+                return result;
+            });
+            Log.Info($"Quét xong trong {watch.ElapsedMilliseconds} ms: {summary}");
             if (scanner.BiosFiles.Count > 0)
             {
                 try { Ps2Bios.ImportFromGames(scanner.BiosFiles, App.Paths.BiosDir); }
@@ -703,6 +710,7 @@ public sealed class MainView : UserControl
         Add(Loc.T("help.play_title"), Loc.T("android.help_play", Friendly(App.Paths.GamesDir)));
         Add(Loc.T("help.exit_title"), Loc.T("android.help_exit"));
         Add(Loc.T("android.help_touch_title"), Loc.T("android.help_touch"));
+        Add(Loc.T("android.help_battery_title"), Loc.T("android.help_battery"));
         Add(Loc.T("help.pad_title"), Loc.T("android.help_pad"));
         Add(Loc.T("help.disc_title"), Loc.T("android.help_disc"));
         Add(Loc.T("help.arcade_title"), Loc.T("android.help_arcade") + "\n\n" + Loc.T("android.arcade_coin"));
