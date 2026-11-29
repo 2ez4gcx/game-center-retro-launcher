@@ -10,24 +10,54 @@ from PIL import Image, ImageDraw
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BG = "#0B1328"      # nền tối của giao diện app
 BODY = "#FFC83D"    # màu vàng chính của logo
+SHADE = "#D99A1E"   # vàng sẫm: bóng dưới thân, nút vai
+LIGHT = "#FFE38A"   # vàng sáng: vệt sáng trên thân
 BUTTON = "#00E5FF"  # nút màu xanh lơ, màu nhấn của giao diện app
+PINK = "#FF3D9A"
+WHITE = "#F2F7FF"
 
-# Tay cầm trên lưới 256 x 256, tâm (128, 128). Mỗi khối: (loại, tọa độ..., màu)
-CONTROLLER = [
-    ("rrect", 34, 82, 222, 162, 40, BODY),     # thân
-    ("ellipse", 30, 104, 110, 210, BODY),      # tay nắm trái
-    ("ellipse", 146, 104, 226, 210, BODY),     # tay nắm phải
-    ("rrect", 75, 102, 91, 150, 4, BG),        # phím hướng: thanh dọc
-    ("rrect", 59, 118, 107, 134, 4, BG),       # phím hướng: thanh ngang
+# Tay cầm trên lưới 256 x 256. Mỗi khối: (loại, tọa độ..., màu); khối sau vẽ đè khối trước.
+GRIPS = [("rrect", 34, 82, 222, 162, 40), ("ellipse", 30, 104, 110, 210), ("ellipse", 146, 104, 226, 210)]
+
+
+def body(color, dy=0):
+    return [(k, *[v + (dy if i % 2 else 0) if i < 4 else v for i, v in enumerate(c)], color) for k, *c in GRIPS]
+
+
+# Bản gọn cho cỡ nhỏ (16-32 điểm ảnh): ít chi tiết để không nhòe
+SIMPLE = body(BODY) + [
+    ("rrect", 75, 102, 91, 150, 4, BG),        # phím hướng
+    ("rrect", 59, 118, 107, 134, 4, BG),
     ("circle", 172, 110, 12, BUTTON),          # nút
-    ("circle", 196, 134, 12, BG),              # nút
+    ("circle", 196, 134, 12, BG),
+]
+
+# Bản chi tiết cho cỡ từ 48 điểm ảnh: nút vai, bóng, vệt sáng, phím hướng, 4 nút, 2 cần analog, START / SELECT
+DETAILED = [
+    ("rrect", 48, 66, 106, 96, 12, SHADE),     # nút vai trái / phải
+    ("rrect", 150, 66, 208, 96, 12, SHADE),
+] + body(SHADE, 8) + body(BODY) + [
+    ("rrect", 66, 88, 190, 98, 5, LIGHT),      # vệt sáng
+    ("rrect", 67, 96, 83, 144, 4, BG),         # phím hướng
+    ("rrect", 51, 112, 99, 128, 4, BG),
+    ("circle", 75, 120, 4, SHADE),
+    ("circle", 184, 101, 9, BUTTON),           # 4 nút
+    ("circle", 202, 119, 9, PINK),
+    ("circle", 184, 137, 9, WHITE),
+    ("circle", 166, 119, 9, BG),
+    ("rrect", 112, 112, 126, 119, 3, BG),      # SELECT / START
+    ("rrect", 130, 112, 144, 119, 3, BG),
+    ("circle", 104, 147, 15, BG),              # cần analog
+    ("circle", 104, 147, 9, SHADE),
+    ("circle", 152, 147, 15, BG),
+    ("circle", 152, 147, 9, SHADE),
 ]
 
 
-def draw_controller(d: ImageDraw.ImageDraw, scale: float, ox: float, oy: float):
+def draw_controller(d: ImageDraw.ImageDraw, scale: float, ox: float, oy: float, shapes=DETAILED):
     def p(v):
         return v * scale
-    for s in CONTROLLER:
+    for s in shapes:
         kind, color = s[0], s[-1]
         if kind == "rrect":
             _, x0, y0, x1, y1, r, _ = s
@@ -50,14 +80,14 @@ def icon(size: int, plate=True, content=1.0) -> Image.Image:
         d.rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 56 / 256, fill=BG)
     scale = big / 256 * content
     off = (big - 256 * scale) / 2
-    draw_controller(d, scale, off, off)
+    draw_controller(d, scale, off, off, DETAILED if size * content >= 44 else SIMPLE)
     return img.resize((size, size), Image.LANCZOS)
 
 
 def svg() -> str:
     out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">',
            f'  <rect width="256" height="256" rx="56" fill="{BG}"/>']
-    for s in CONTROLLER:
+    for s in DETAILED:
         kind, color = s[0], s[-1]
         if kind == "rrect":
             _, x0, y0, x1, y1, r, _ = s
