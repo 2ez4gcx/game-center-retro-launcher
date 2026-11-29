@@ -4,9 +4,12 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
+import android.opengl.GLSurfaceView
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
@@ -29,6 +32,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
+import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import kotlinx.coroutines.launch
@@ -68,6 +72,8 @@ class GameActivity : ComponentActivity() {
         const val EXTRA_TEXT_MENU_DISC = "textMenuDisc"
         const val EXTRA_TEXT_MENU_EXIT = "textMenuExit"
         const val EXTRA_TEXT_DISC = "textDisc"                // "Đĩa {0}"
+        const val EXTRA_TEXT_POWER_SAVE = "textPowerSave"     // có: đang tiết kiệm pin, báo một lần khi game bắt đầu
+        const val EXTRA_TEXT_HOT = "textHot"                  // báo khi máy quá nóng và tốc độ được trả về ×1
 
         /** Kết quả trả về khi core hoặc game không mở được; mã lỗi LibretroDroid nằm trong [EXTRA_ERROR]. */
         const val RESULT_ERROR = Activity.RESULT_FIRST_USER
@@ -101,6 +107,8 @@ class GameActivity : ComponentActivity() {
     private var menu: AlertDialog? = null
     private var speed = 1          // tốc độ game người chơi chọn (1, 2, 3)
     private var pauseDepth = 0     // số hộp thoại đang mở; lớn hơn 0 thì game đang dừng
+    private var warnedHot = false
+    private var thermalListener: Any? = null   // PowerManager.OnThermalStatusChangedListener (Android 10+)
 
     private val sramTick = object : Runnable {
         override fun run() {
@@ -194,6 +202,7 @@ class GameActivity : ComponentActivity() {
         retroView.requestFocus()
         hideSystemBars()
         applyOrientation(resources.configuration)
+        preferGameRefreshRate()
 
         lifecycleScope.launch {
             retroView.getGLRetroEvents().collect { event ->
@@ -220,6 +229,7 @@ class GameActivity : ComponentActivity() {
         gameStarted = true
         loading?.let { (it.parent as? ViewGroup)?.removeView(it) }
         loading = null
+        intent.getStringExtra(EXTRA_TEXT_POWER_SAVE)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         restoreDisc()
         if (pendingLoadState) {
             pendingLoadState = false
@@ -342,10 +352,9 @@ class GameActivity : ComponentActivity() {
      * đọc menu), và thanh điều hướng của máy không bật lên che mất một phần màn hình.
      */
     private fun showGameDialog(builder: AlertDialog.Builder): AlertDialog {
-        pauseDepth++
-        retroView.frameSpeed = 0
+        if (pauseDepth++ == 0) setPaused(true)
         val dialog = builder.setOnDismissListener {
-            if (--pauseDepth <= 0) { pauseDepth = 0; retroView.frameSpeed = speed }
+            if (--pauseDepth <= 0) { pauseDepth = 0; setPaused(false) }
             hideSystemBars()
             retroView.requestFocus()
         }.create()
@@ -363,6 +372,18 @@ class GameActivity : ComponentActivity() {
     }
 
     private fun text(extra: String, fallback: String) = intent.getStringExtra(extra) ?: fallback
+
+    /**
+     * Dừng / chạy tiếp game khi mở / đóng menu. Lúc dừng không chỉ đứng hình: thôi vẽ lại 60 lần mỗi giây cùng một
+     * hình, tắt luồng âm thanh, và cho màn hình tự tắt theo hẹn giờ của máy (mở menu rồi bỏ đi không làm cạn pin).
+     * Các lệnh gửi vào core (chụp chỗ đang chơi, đổi đĩa) vẫn chạy được vì luồng vẽ chỉ ngủ chứ không bị dừng.
+     */
+    private fun setPaused(paused: Boolean) {
+        retroView.frameSpeed = if (paused) 0 else speed
+        retroView.renderMode = if (paused) GLSurfaceView.RENDERMODE_WHEN_DIRTY else GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        try { if (paused) LibretroDroid.pause() else LibretroDroid.resume() } catch (e: Throwable) { Log.w(TAG, "Không dừng được âm thanh", e) }
+        retroView.keepScreenOn = !paused
+    }
 
     /**
      * Game nhiều đĩa: mở lại đúng đĩa đang chơi dở lần trước (như bản máy tính), thay vì luôn bắt đầu ở đĩa 1 rồi bắt
@@ -421,7 +442,71 @@ class GameActivity : ComponentActivity() {
     override fun onPause() {
         // App bị đưa xuống nền (có cuộc gọi, bấm Home): ghi save ngay, Android có thể tắt app bất cứ lúc nào
         if (!exiting) saveSram()
+        stopThermalWatch()
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startThermalWatch()
+        // LibretroDroid tự chạy lại game khi app trở lại; nếu menu vẫn đang mở thì giữ game dừng như trước
+        if (pauseDepth > 0) handler.post { if (pauseDepth > 0) setPaused(true) }
+    }
+
+    // ---------------------------------------------------------------- Pin và nhiệt
+
+    /**
+     * Màn hình 90 / 120 / 144 Hz: game cổ điển chỉ có 50–60 hình mỗi giây, quét màn hình nhanh hơn chỉ tốn pin. Xin
+     * máy chạy chế độ 60 Hz (cùng độ phân giải) trong lúc chơi; máy chỉ có 60 Hz thì không đổi gì.
+     */
+    private fun preferGameRefreshRate() {
+        try {
+            @Suppress("DEPRECATION")
+            val display = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
+            val current = display.mode
+            val best = display.supportedModes
+                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight && it.refreshRate >= 59f }
+                .minByOrNull { it.refreshRate } ?: return
+            if (best.modeId != current.modeId) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+                Log.i(TAG, "Màn hình ${current.refreshRate} Hz → ${best.refreshRate} Hz khi chơi")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Không đổi được tần số quét màn hình", e)
+        }
+    }
+
+    /**
+     * Máy báo nóng ở mức nghiêm trọng (Android 10+): đang tua nhanh ×2 / ×3 thì trả về ×1 và báo một lần, để máy
+     * không tự hạ xung nhịp làm game giật hay tắt ngang. Không đụng tới thiết lập của người chơi lúc máy mát.
+     */
+    private fun startThermalWatch() {
+        if (Build.VERSION.SDK_INT < 29 || thermalListener != null) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            if (status >= PowerManager.THERMAL_STATUS_SEVERE) runOnUiThread { onOverheat(status) }
+        }
+        pm.addThermalStatusListener(listener)
+        thermalListener = listener
+    }
+
+    private fun stopThermalWatch() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val listener = thermalListener as? PowerManager.OnThermalStatusChangedListener ?: return
+        getSystemService(PowerManager::class.java)?.removeThermalStatusListener(listener)
+        thermalListener = null
+    }
+
+    private fun onOverheat(status: Int) {
+        Log.w(TAG, "Máy nóng (mức $status), tốc độ ×$speed")
+        if (speed == 1 || exiting) return
+        speed = 1
+        touchPad.speed = 1
+        if (pauseDepth == 0) retroView.frameSpeed = 1
+        if (!warnedHot) {
+            warnedHot = true
+            Toast.makeText(this, text(EXTRA_TEXT_HOT, "Máy đang nóng: đã trả tốc độ game về ×1"), Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onDestroy() {

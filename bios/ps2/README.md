@@ -1,7 +1,8 @@
 # BIOS PS2 của Game Center
 
 BIOS thay thế do dự án tự viết từ đầu để core PCSX2 (libretro) chạy được mà không cần BIOS của Sony.
-Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony; giấy phép GPL-3.0 như bản Android của Game Center.
+Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony. Giấy phép Apache-2.0, bản quyền Khuong Doan (xem `LICENSE` và
+`NOTICE` trong thư mục này); BIOS cũng được phát hành riêng ở repo `2ez4gcx/gamecenter-ps2-bios`.
 
 ## Tình trạng
 

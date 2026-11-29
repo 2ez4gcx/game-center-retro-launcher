@@ -6,6 +6,9 @@
 	<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+	<!-- appCategory="game": máy xếp Game Center vào nhóm game (Game Mode, Game Booster của Samsung...) -->
 	<application android:label="Game Center" android:extractNativeLibs="true" android:allowBackup="true" android:isGame="true"
-	             android:requestLegacyExternalStorage="true" />
+	             android:appCategory="game" android:requestLegacyExternalStorage="true">
+		<meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+	</application>
 </manifest>

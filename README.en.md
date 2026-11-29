@@ -54,6 +54,7 @@ Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-re
 | Sega Mega Drive / Genesis | `.md`, `.gen`, `.smd`, `.bin`, `.zip` | Genesis Plus GX | Non-commercial |
 | PS1 (PlayStation) | `.cue`, `.bin`, `.pbp`, `.chd`, `.ccd`, `.m3u` | Beetle PSX HW | GPLv2 |
 | **PS2** (PlayStation 2) | `.iso`, `.chd`, `.cso`, `.zso`, `.cue`/`.bin`, `.m3u` | LRPS2 | GPLv3 |
+| **PSP** (PlayStation Portable) | `.iso`, `.cso` | PPSSPP | GPLv2+ |
 | **Arcade** (Neo Geo, Capcom CPS1/2/3, PGM, Cave, Konami, Sega...) | `.zip`, `.7z` (FinalBurn Neo ROM sets) | FinalBurn Neo | Non-commercial |
 
 PS1 games run without a BIOS (OpenBIOS). Adding a BIOS you backed up yourself to the `BIOS` folder improves compatibility.
@@ -245,7 +246,7 @@ This branch adds an experimental Android version that has **not been released**.
 | PS1 | PCSX ReARMed (instead of Beetle PSX HW, because the app only has OpenGL ES) | Runs on a real device, no BIOS needed |
 | Arcade | FinalBurn Neo | Runs on a real device |
 | PS2 | LRPS2 (arm64 build made by the project with patches, see `android/lrps2`) with a BIOS written by the project and bundled in the APK (`bios/ps2`), no BIOS file needed | One game (Naruto Ultimate Ninja 2): on a Galaxy Tab S9 (Snapdragon 8 Gen 2) it runs at full speed, 60 fps, 3D fights included; on a Galaxy Note 9 in the app movies and menus run at 94–100% speed and 3D fights at 45–80% depending on the fight and on how warm the phone is (with part of the frames not drawn); touch buttons and "save my place" work. On the x86_64 emulator the game runs at full speed in the app: picture, sound, touch buttons, memory card (format and save) and "save my place" were all tested. Other games are untested |
-| PSP | PPSSPP | Runs on a real device (one game), including saving and resuming your place; speed and per-game compatibility not evaluated. Android only |
+| PSP | PPSSPP | Runs on a real device (one game), including saving and resuming your place; speed and per-game compatibility not evaluated |
 
 Done: automatic game detection, accent-insensitive search, favorites, recently played, rename, choose console, manual disc merging, restoring older saves, save backup, Vietnamese / English, touch buttons (portrait and landscape) tailored to each console (2 buttons for NES, L / R for SNES, A B C X Y Z for Mega Drive, a COIN button for arcade...) with a virtual analog stick for PS2 / PSP, a hide-buttons toggle and a ×1 / ×2 / ×3 game speed button, built-in extraction of disc games stored in zip files, reusing saves from other emulators (PS1 memory cards .mcr / .mcd / .gme / .vmp, cartridge .sav / .srm files, PPSSPP saves for PSP), remembering the current disc of multi-disc games, controller support on the main screen too, press-twice-to-quit, "save my place" on exit, in-game menu (change disc, quit).
 

@@ -282,9 +282,16 @@ public partial class MainWindow : Window
             var scanner = new GameScanner(App.Catalog, App.Paths.GamesDir, App.Paths.PlaylistsDir, App.Paths.BiosDir)
             {
                 ManualDiscGroups = DiscGroups.Load(App.Paths).Groups,
+                Hashes = App.Hashes,
             };
-            var summary = await Task.Run(() => App.Db.ApplyScan(scanner.Scan()));
-            Log.Info($"Quét xong: {summary}");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var summary = await Task.Run(() =>
+            {
+                var result = App.Db.ApplyScan(scanner.Scan());
+                scanner.Hashes!.Save(prune: true);
+                return result;
+            });
+            Log.Info($"Quét xong trong {watch.ElapsedMilliseconds} ms: {summary}");
             ImportBios(scanner.BiosFiles);
             Reload();
             if (!silent)
@@ -400,6 +407,8 @@ public partial class MainWindow : Window
         if (item.IsUnknown && await Task.Run(() => DiscArchive.IsDiscZip(item.Record.SourceFile))) { await OfferExtractAsync(onlyNew: false); return; }
         if (item.IsUnknown) { await ChoosePlatform(item); return; }
 
+        // PSP: PPSSPP cần phông chữ và dữ liệu của nó trong thư mục BIOS; chép từ bộ cài nếu chưa có
+        if (item.Record.Platform == "PSP") await Task.Run(() => SystemAssets.Install(App.Paths));
         var launcher = new EmulatorLauncher(App.Paths, App.Catalog, App.Settings);
         var plan = launcher.Plan(item.Record);
         if (plan.Problem != LaunchProblem.None)
