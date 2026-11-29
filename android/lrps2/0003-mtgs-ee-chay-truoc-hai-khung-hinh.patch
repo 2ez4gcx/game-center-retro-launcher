@@ -1,0 +1,194 @@
+diff --git a/pcsx2/MTGS.c b/pcsx2/MTGS.c
+index 99bbff4..d7e8a72 100644
+--- a/pcsx2/MTGS.c
++++ b/pcsx2/MTGS.c
+@@ -13,6 +13,7 @@
+  *  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #include "Common.h"
+@@ -33,6 +34,8 @@
+ #include "ps2/HwInternal.h"
+ #include "WorkEventCount.h"
+ #include "MTGSOwner.h"
++#include <features/features_cpu.h>
++extern long long gs_frame_begin_usec; /* GS/Renderers/Common/GSPresent.c */
+ #include "PAD/PADsio.h"
+ #include "../libretro/audio_queue.h"
+ #if defined(_WIN32)
+@@ -217,13 +220,74 @@ bool mtgs_is_open(void)
+ 	return retro_atomic_load_acquire_int(&s_open_flag) != 0;
+ }
+ 
++/* Game Center: the EE may run ahead of the frontend's thread.
++ *
++ * Upstream holds the EE at every vsync until retro_run has consumed it and
++ * the next retro_run has begun, so the two threads take turns: the GS side
++ * sits idle while the EE runs a frame's game code, and the EE then idles
++ * while the GS side works through that frame's packets and scans it out.
++ * On a phone the two turns together cost more than a frame.
++ *
++ * Here the EE goes on past a vsync as long as no more than
++ * mtgs_ahead_depth() of them are waiting to be consumed (2 unless
++ * PCSX2_MTGS_RUN_AHEAD says otherwise; 0 is upstream's pacing), which is
++ * the standalone emulator's vsync queue. Three things replace what the hold
++ * provided:
++ *  - the privileged registers of each vsync are snapshotted by the EE when
++ *    it posts the vsync, instead of copied by the consumer from registers
++ *    the EE may already have rewritten;
++ *  - input is latched when a vsync is consumed, for the frames the EE
++ *    starts after it;
++ *  - a pause still stops the EE at a vsync: the stop flag ends the wait
++ *    and marks the vsync drained, and the drain that follows keeps the
++ *    newest queued vsync for the next retro_run (MTGSOwner.h).
++ * The cost is input that is up to that many frames older. */
++#define MTGS_AHEAD_SLOTS 4
++static PCSX2_ALIGN(64) u8 s_ahead_regs[MTGS_AHEAD_SLOTS][PS2MEM_GS_REGS];
++static unsigned s_ahead_posted; /* EE thread */
++static retro_atomic_int_t s_ahead_consumed = RETRO_ATOMIC_INT_INITIALIZER(0);
++
++static int mtgs_ahead_depth(void)
++{
++	static int depth = -1;
++	if (depth < 0)
++	{
++		const char* value = getenv("PCSX2_MTGS_RUN_AHEAD");
++		depth = (value && value[0] >= '0' && value[0] <= '2' && !value[1]) ? value[0] - '0' : 2;
++	}
++	return depth;
++}
++
++/* The consumer, at a vsync record: this vsync's registers, and one more
++ * consumed. Nothing after this reads the snapshot. */
++static void mtgs_ahead_consume(void)
++{
++	const unsigned consumed = (unsigned)retro_atomic_load_acquire_int(&s_ahead_consumed);
++	memcpy(s_gs_regs, s_ahead_regs[consumed % MTGS_AHEAD_SLOTS], sizeof(s_gs_regs));
++	retro_atomic_store_release_int(&s_ahead_consumed, (int)(consumed + 1));
++}
++
++/* Both sides quiescent, records discarded: nothing is waiting any more. */
++static void mtgs_ahead_reset(void)
++{
++	retro_atomic_store_release_int(&s_ahead_consumed, (int)s_ahead_posted);
++}
++
++#define MTGS_AHEAD_MAY_GO() \
++	((int)(s_ahead_posted - (unsigned)retro_atomic_load_acquire_int(&s_ahead_consumed)) < mtgs_ahead_depth() \
++	 || retro_atomic_load_acquire_int(&s_gate_stop) \
++	 || !mtgs_is_open())
++
+ void mtgs_reset_gs(bool hardware_reset)
+ {
+ 	PacketTagType* tag;
+ 	/* Clear the ring and queue the reset. Discarding pending entries requires both sides quiesced: the EE is
+ 	 * paused across a reset, and the consumer is this very thread. */
+ 	if (hardware_reset && s_RingOk)
++	{
+ 		retro_spsc_clear(&s_Ring);
++		mtgs_ahead_reset();
++	}
+ 
+ 	tag = RingWriteBegin();
+ 	if (tag)
+@@ -253,11 +317,33 @@ void mtgs_post_vsync_start(void)
+ 		tag->w.data[1] = (u32)retro_atomic_exchange_int(&s_GSRegistersWritten, 0);
+ 		/* Where this frame's audio ends: see audio_queue.h. */
+ 		tag->w.data[2] = retro_audio_mark();
++		if (mtgs_ahead_depth() > 0)
++			memcpy(s_ahead_regs[s_ahead_posted % MTGS_AHEAD_SLOTS], PS2MEM_GS, PS2MEM_GS_REGS);
+ 		RingWriteEnd();
+ 	}
+ 	else
+ 		mtgs_vsync_drained = 1; /* no ring: nothing to wait for a pause behind */
+ 
++	if (tag && mtgs_ahead_depth() > 0 && s_gate_ec_ok)
++	{
++		s_ahead_posted++;
++		work_eventcount_notify(&s_sem_event);
++		while (!MTGS_AHEAD_MAY_GO())
++		{
++			const int key = retro_eventcount_prepare_wait(&s_gate_ec);
++			if (MTGS_AHEAD_MAY_GO())
++			{
++				retro_eventcount_cancel_wait(&s_gate_ec);
++				break;
++			}
++			retro_eventcount_commit_wait(&s_gate_ec, key);
++		}
++		/* Sent out to stop, or with the GS gone, this vsync is where the
++		 * EE stops, as behind a drained one. */
++		mtgs_vsync_drained = (retro_atomic_load_acquire_int(&s_gate_stop) || !mtgs_is_open()) ? 1 : 0;
++		return;
++	}
++
+ #ifdef ENABLE_PCSX2_PROFILER
+ 	{
+ 		static u64 last_wall, last_idle, last_wait;
+@@ -345,6 +431,7 @@ void mtgs_try_open_gs(void)
+ 	 * closed, so both sides are quiescent here. */
+ 	if (s_RingOk)
+ 		retro_spsc_clear(&s_Ring);
++	mtgs_ahead_reset();
+ 	work_eventcount_reset(&s_sem_event);
+ 	retro_atomic_store_release_int(&s_gate_granted, 0);
+ 	s_gate_taken = 0;
+@@ -493,7 +580,10 @@ bool mtgs_main_loop(bool flush_all)
+ 							/* The EE is held in WaitGS behind this packet, so
+ 							 * the registers are this frame's. The tag is not
+ 							 * read past here. */
+-							mtgs_sync_regs();
++							if (mtgs_ahead_depth() > 0)
++								mtgs_ahead_consume();
++							else
++								mtgs_sync_regs();
+ 							if (flush_all)
+ 							{
+ 								/* A drain: kept for the next retro_run, not
+@@ -504,12 +594,25 @@ bool mtgs_main_loop(bool flush_all)
+ 								mtgs_pending.registers_written = registers_written;
+ 								mtgs_pending.pending           = 1;
+ 								mtgs_vsync_drained             = 1;
++								if (mtgs_ahead_depth() > 0)
++									mtgs_gate_notify();
+ 								break;
+ 							}
+ 							/* retro_run's frame. The EE waits behind it at
+ 							 * the frame gate for the next retro_run's input. */
+-							s_gate_owed         = 1;
+-							mtgs_vsync_drained  = 0;
++							if (mtgs_ahead_depth() > 0)
++							{
++								/* Running ahead: no gate. The frames the EE
++								 * starts from here on get the input this
++								 * retro_run polled. */
++								pad_input_latch();
++								mtgs_gate_notify();
++							}
++							else
++							{
++								s_gate_owed         = 1;
++								mtgs_vsync_drained  = 0;
++							}
+ 							mtgs_presented_mark = audio_mark;
+ 							consumed += sizeof(PacketTagType);
+ 							retro_spsc_read_end(&s_Ring, consumed);
+@@ -551,6 +654,7 @@ bool mtgs_main_loop(bool flush_all)
+ 	 * still processing work. */
+ 	if (s_RingOk)
+ 		retro_spsc_skip(&s_Ring, retro_spsc_read_avail(&s_Ring));
++	/* (the EE's run-ahead wait re-checks s_open_flag on the gate notify below) */
+ 	/* Wake a mtgs_wait_gs(true) sleeper too; its loop re-checks
+ 	 * s_open_flag and exits. */
+ 	if (s_ec_p1_progress)
+@@ -676,6 +780,7 @@ void mtgs_wait_for_close(void)
+  * thread that renders" -- and no longer decides who drains a wait. */
+ void mtgs_claim_ring(void)
+ {
++	gs_frame_begin_usec = (long long)cpu_features_get_time_usec();
+ 	s_thread = sthread_get_current_thread_id();
+ }
+ 

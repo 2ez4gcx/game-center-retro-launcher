@@ -111,7 +111,10 @@ public partial class App : Avalonia.Application
         try
         {
             if ((context.Assets!.List("System") ?? Array.Empty<string>()).Length == 0) return;
-            var stamp = context.PackageManager!.GetPackageInfo(context.PackageName!, 0)!.LastUpdateTime.ToString();
+            // Kèm thời điểm ghi file APK: cài đè qua adb trên máy Samsung không đổi LastUpdateTime, nên chỉ dựa vào nó thì
+            // tài nguyên mới (ví dụ BIOS PS2 của dự án) không được chép ra
+            var stamp = context.PackageManager!.GetPackageInfo(context.PackageName!, 0)!.LastUpdateTime + "-" +
+                        File.GetLastWriteTimeUtc(context.ApplicationInfo!.SourceDir!).Ticks;
             var marker = Path.Combine(Paths.BiosDir, ".gamecenter-system-assets");
             if (File.Exists(marker) && File.ReadAllText(marker) == stamp) return;
             CopyAssets(context, "System", Paths.BiosDir);

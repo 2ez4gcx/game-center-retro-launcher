@@ -1,0 +1,28 @@
+LRPS2 (core PS2 của bản Android, bản libretro của PCSX2)
+Giấy phép: GNU General Public License phiên bản 3 hoặc mới hơn (xem Licenses/Core-LICENSES/lrps2.txt)
+Mã nguồn gốc: https://github.com/libretro/ps2
+
+Core trong APK (arm64 cho điện thoại, máy tính bảng và x86_64 cho máy ảo) do Game Center tự dựng từ mã nguồn trên,
+CÓ SỬA ĐỔI:
+  - Bản mã nguồn: commit 34e06fccbda3c601ee71dc131050807545855821 (27/11/2026)
+  - Bản vá của Game Center: thư mục android/lrps2 trong mã nguồn Game Center
+    (https://github.com/2ez4gcx/game-center-retro-launcher)
+      0001-cop2-macro-quen-hang-so-VI.patch (28/11/2026): bộ dịch mã arm64 quên các hằng số của thanh ghi VI
+      trước mỗi lệnh COP2 dịch riêng lẻ; không có sửa đổi này, lệnh VLQI / VSQI / VLQD / VSQD đọc ghi sai địa chỉ
+      và game đứng ở cảnh 3D.
+      0002-opengl-mali-khong-dung-bo-dem-anh-xa-thuong-truc.patch (28/11/2026): bộ dựng hình OpenGL không dùng
+      bộ đệm ánh xạ thường trực trên GPU Mali của ARM (trình điều khiển sao chép cả bộ đệm, rất chậm).
+      0003-mtgs-ee-chay-truoc-hai-khung-hinh.patch (29/11/2026): luồng EE được chạy trước luồng dựng hình tối đa hai
+      khung hình (như hàng đợi vsync của PCSX2 gốc) thay vì hai luồng thay phiên nhau; biến môi trường
+      PCSX2_MTGS_RUN_AHEAD=0 trả về cách cũ.
+      0004-sw-ban-chuyen-biet-cho-selector-da-biet.patch (29/11/2026): bộ dựng hình phần mềm viết bằng C có thêm bản
+      biên dịch sẵn cho một số kiểu tô điểm ảnh hay gặp.
+      0005-sw-tu-bo-khung-hinh-khi-cham.patch (29/11/2026): thiết lập mới pcsx2_sw_frameskip (disabled / auto) cho bộ
+      dựng hình phần mềm.
+  - Cách dựng lại: tools/build-android-lrps2.ps1 trong mã nguồn Game Center (thêm -Abi x86_64 cho máy ảo).
+
+BIOS PS2 đóng trong APK (assets/System/pcsx2/bios/gamecenter-ps2-bios.bin)
+  Do Game Center tự viết từ đầu (mã nguồn: thư mục bios/ps2), không có mã hay dữ liệu của Sony.
+  Giấy phép: GPL-3.0, như bản Android của Game Center.
+  Giao diện giữa các module tham khảo tài liệu và mã nguồn mở của ps2sdk (Academic Free License 2.0,
+  https://github.com/ps2dev/ps2sdk); không chép mã của ps2sdk.

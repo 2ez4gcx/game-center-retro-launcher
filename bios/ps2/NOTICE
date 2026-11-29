@@ -1,0 +1,12 @@
+Game Center PS2 BIOS
+Copyright 2026 Khuong Doan (https://khuongdoan.com/)
+
+This product is a from-scratch replacement BIOS for PlayStation 2 emulators.
+It contains no code or data from Sony's PlayStation 2 BIOS.
+
+Interface facts (syscall numbers, IOP library export ordinals, structure
+layouts, the SYSMEM/LOADCORE boot protocol) were taken from the
+documentation and open-source code of the ps2sdk project
+(https://github.com/ps2dev/ps2sdk, Academic Free License 2.0); no ps2sdk
+code was copied. Emulated hardware behavior was checked against the
+PCSX2 emulator source (GPL); no PCSX2 code was copied.

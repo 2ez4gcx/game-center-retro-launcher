@@ -1,0 +1,43 @@
+diff --git a/pcsx2/GS/Renderers/OpenGL/GLStreamBuffer.c b/pcsx2/GS/Renderers/OpenGL/GLStreamBuffer.c
+index cb5672d..c7469a1 100644
+--- a/pcsx2/GS/Renderers/OpenGL/GLStreamBuffer.c
++++ b/pcsx2/GS/Renderers/OpenGL/GLStreamBuffer.c
+@@ -100,12 +100,18 @@ int gs_gl_stream_buffer_create(gs_gl_stream_buffer* sb, GLenum target, u32 size)
+ 	const char* vendor;
+ 
+ 	gs_gl_stream_none(sb);
+-	if ((GLAD_GL_VERSION_4_4 || GLAD_GL_ARB_buffer_storage || GLAD_GL_EXT_buffer_storage)
++	vendor = (const char*)glGetString(GL_VENDOR);
++	/* Game Center: ARM's Mali drivers expose EXT_buffer_storage, but a
++	 * persistently mapped buffer costs them a copy of the buffer for every
++	 * draw that uses it (their utility worker sat in memcpy for a third of a
++	 * core on a Mali-G72, with these buffers 8 to 128 MB each). Orphaning
++	 * with BufferData is what they are built for. */
++	if (!(vendor && strstr(vendor, "ARM"))
++		&& (GLAD_GL_VERSION_4_4 || GLAD_GL_ARB_buffer_storage || GLAD_GL_EXT_buffer_storage)
+ 		&& gs_gl_stream_create_storage(sb, target, size))
+ 		return 1;
+ 
+ 	/* BufferSubData is slower on all drivers except NVIDIA... */
+-	vendor = (const char*)glGetString(GL_VENDOR);
+ 	return gs_gl_stream_create_copied(sb, target, size,
+ 		(vendor && strstr(vendor, "NVIDIA")) ? GS_GL_STREAM_SUBDATA : GS_GL_STREAM_DATA);
+ }
+diff --git a/pcsx2/GS/Renderers/OpenGL/GSDeviceOGL.c b/pcsx2/GS/Renderers/OpenGL/GSDeviceOGL.c
+index 15df0b0..debfcfc 100644
+--- a/pcsx2/GS/Renderers/OpenGL/GSDeviceOGL.c
++++ b/pcsx2/GS/Renderers/OpenGL/GSDeviceOGL.c
+@@ -759,6 +759,13 @@ static bool gl_check_features(gs_device_gl* dev, bool* buggy_pbo)
+ 	 * probably ends up worse than just using the normal texture update
+ 	 * routines and letting the driver take care of it. */
+ 	*buggy_pbo = !GLAD_GL_VERSION_4_4 && !GLAD_GL_ARB_buffer_storage && !GLAD_GL_EXT_buffer_storage;
++	/* Game Center: no persistently mapped upload buffer on Mali either (see
++	 * gs_gl_stream_buffer_create); textures go up with plain TexSubImage. */
++	{
++		const char* gl_vendor = (const char*)glGetString(GL_VENDOR);
++		if (gl_vendor && strstr(gl_vendor, "ARM"))
++			*buggy_pbo = true;
++	}
+ 	if (*buggy_pbo)
+ 		log_cb(RETRO_LOG_WARN, "Not using PBOs for texture uploads because buffer_storage is unavailable.\n");
+ 
