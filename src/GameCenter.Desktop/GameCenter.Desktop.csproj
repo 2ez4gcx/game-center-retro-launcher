@@ -27,6 +27,8 @@
   <ItemGroup>
     <!-- Biểu tượng cửa sổ (thanh tác vụ, Alt+Tab) -->
     <AvaloniaResource Include="..\..\assets\gamecenter.ico" Link="Assets\gamecenter.ico" />
+    <!-- Font Be Vietnam Pro và Chakra Petch (Google Fonts, OFL; giấy phép ở Licenses/Font-*-OFL.txt) -->
+    <AvaloniaResource Include="..\..\assets\fonts\*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

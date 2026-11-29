@@ -53,8 +53,17 @@ public class MainActivity : AvaloniaMainActivity<App>
         return base.DispatchKeyEvent(e);
     }
 
+    // Font đóng sẵn (assets/fonts, Google Fonts, giấy phép OFL), giống bản máy tính: Be Vietnam Pro cho chữ thường
+    // (đặt trong App.axaml), Chakra Petch cho tiêu đề. Không dùng font của máy vì mỗi hãng điện thoại một kiểu và dấu
+    // tiếng Việt không đều. Không đổi font mặc định (FontManagerOptions) như bản máy tính: trên Android khung vẽ hỏi
+    // font mặc định ngay lúc khởi tạo, trước khi bộ font đóng sẵn được nạp, và app sập.
+    internal const string TitleFont = "fonts:GameCenter#Chakra Petch";
+
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder) =>
-        base.CustomizeAppBuilder(builder).LogToTrace();
+        base.CustomizeAppBuilder(builder)
+            .ConfigureFonts(fonts => fonts.AddFontCollection(new Avalonia.Media.Fonts.EmbeddedFontCollection(
+                new Uri("fonts:GameCenter", UriKind.Absolute), new Uri("avares://GameCenter.Droid/Assets/Fonts", UriKind.Absolute))))
+            .LogToTrace();
 
     protected override void OnCreate(Android.OS.Bundle? savedInstanceState)
     {

@@ -154,10 +154,11 @@
                 <Border Grid.Row="3" CornerRadius="14" Padding="18,12" Margin="0,14,0,0" BorderThickness="1.5" BorderBrush="{StaticResource Accent2}" Background="#33FF3D9A">
                     <DockPanel>
                         <TextBlock x:Name="ControlHint" DockPanel.Dock="Right" FontSize="17" Foreground="{StaticResource FgDim}" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{local:T main.exit_game_label}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Accent2}"/>
-                            <TextBlock x:Name="ExitHint" FontSize="22" FontWeight="Bold" Margin="8,0,0,0"/>
-                        </StackPanel>
+                        <!-- DockPanel (không phải StackPanel) để câu dài tự xuống dòng thay vì đè lên gợi ý phím bên phải -->
+                        <DockPanel VerticalAlignment="Center">
+                            <TextBlock DockPanel.Dock="Left" Text="{local:T main.exit_game_label}" FontSize="21" FontWeight="Bold" Foreground="{StaticResource Accent2}"/>
+                            <TextBlock x:Name="ExitHint" FontSize="21" FontWeight="Bold" Margin="8,0,0,0" TextWrapping="Wrap"/>
+                        </DockPanel>
                     </DockPanel>
                 </Border>
             </Grid>
