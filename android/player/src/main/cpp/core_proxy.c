@@ -16,6 +16,7 @@
 #include <dlfcn.h>
 #include <dirent.h>
 #include <sched.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -52,6 +53,7 @@ static double g_sample_rate;
 static uint64_t g_audio_frames, g_video_frames;
 static struct timespec g_measure_start;
 static bool g_vm_pinned;
+static unsigned g_runs;
 static bool g_pin_core_threads;
 
 static void *sym(const char *name)
@@ -110,6 +112,7 @@ Java_com_khuongdoan_gamecenter_player_CoreHooks_prepare(JNIEnv *env, jclass claz
     g_sample_rate = 0;
     g_audio_frames = g_video_frames = 0;
     g_measure_start.tv_sec = 0;
+    g_runs = 0;
     g_vm_pinned = needs_mask;   /* core PCSX2 không có luồng "PS2VM Thread" để tìm */
     g_pin_core_threads = needs_mask;
     LOGI(set_java_vm != NULL ? "Da trao JavaVM cho core, chay qua lop boc GL" : "Core chay qua lop boc (mat na nut tay cam)");
@@ -216,16 +219,45 @@ static int big_cores(cpu_set_t *big)
 /*
  * LRPS2 chia việc cho vài luồng (EE, GS, các luồng dựng hình phần mềm) và không luồng nào chạy kín một nhân, nên bộ lập
  * lịch hay đẩy chúng sang nhân tiết kiệm điện. Đo trên Galaxy Note 9: ghim cả nhóm vào 4 nhân mạnh thì phim mở đầu từ
- * khoảng 20 lên 33-35 khung hình/giây. Ghim luồng đang gọi (luồng GL của frontend) TRƯỚC khi core khởi tạo: mọi luồng
- * core tạo ra sau đó thừa hưởng tập nhân này.
+ * khoảng 20 lên 33-35 khung hình/giây.
+ *
+ * Luồng của core do luồng GL của frontend tạo ra (trong retro_load_game và các retro_run đầu) nên mang cùng tên với nó.
+ * Ghim luồng đang gọi để luồng tạo sau thừa hưởng, rồi ghim luôn mọi luồng cùng tên đã có sẵn. Gọi ở retro_load_game và
+ * vài lần trong những retro_run đầu tiên (frontend gọi retro_init từ một luồng khác, ghim ở đó không tới được core).
+ *
+ * Đã thử trên Note 9 mà bỏ (29/11/2026): (1) chạy thêm một retro_run của core trong cùng lần gọi khi game trễ: tốc độ
+ * game không tăng, chỉ số khung hình hiển thị giảm; (2) một luồng SCHED_IDLE quay vòng để bộ điều tốc giữ xung nhịp cao:
+ * xung nhịp vẫn bị giới hạn nhiệt ở 1,17 GHz và phim mở đầu tụt từ 100% xuống khoảng 82%.
  */
-static void pin_calling_thread(void)
+static void pin_core_threads(void)
 {
     cpu_set_t big;
     int count = big_cores(&big);
     if (count == 0) return;
-    int affinity = sched_setaffinity(0, sizeof(big), &big);
-    LOGI("Ghim luong cua core vao %d nhan manh: affinity=%d", count, affinity);
+    int pinned = sched_setaffinity(0, sizeof(big), &big) == 0 ? 1 : 0;
+
+    char path[96], self[32] = {0}, name[32];
+    snprintf(path, sizeof(path), "/proc/self/task/%d/comm", (int)gettid());
+    FILE *f = fopen(path, "r");
+    if (f != NULL) {
+        if (fgets(self, sizeof(self), f) == NULL) self[0] = 0;
+        fclose(f);
+    }
+    DIR *dir = self[0] ? opendir("/proc/self/task") : NULL;
+    struct dirent *entry;
+    while (dir != NULL && (entry = readdir(dir)) != NULL) {
+        int tid = atoi(entry->d_name);
+        if (tid <= 0 || tid == (int)gettid()) continue;
+        snprintf(path, sizeof(path), "/proc/self/task/%s/comm", entry->d_name);
+        f = fopen(path, "r");
+        if (f == NULL) continue;
+        name[0] = 0;
+        if (fgets(name, sizeof(name), f) != NULL && strcmp(name, self) == 0 &&
+            sched_setaffinity(tid, sizeof(big), &big) == 0) pinned++;
+        fclose(f);
+    }
+    if (dir != NULL) closedir(dir);
+    LOGI("Ghim %d luong cua core vao %d nhan manh", pinned, count);
 }
 
 static void pin_vm_thread(void)
@@ -283,6 +315,9 @@ EXPORT void retro_run(void)
     if (g_core_run == NULL) g_core_run = (void (*)(void))sym("retro_run");
     if (g_core_run == NULL) return;
     g_core_run();
+    /* Core tạo luồng dần trong những khung hình đầu (luồng EE, các luồng dựng hình): ghim lại vài lần */
+    if (g_pin_core_threads && g_runs < 600 && (g_runs == 2 || g_runs == 60 || g_runs == 599)) pin_core_threads();
+    g_runs++;
 
     if (!g_vm_pinned && g_frames > 0) pin_vm_thread();
 
@@ -333,7 +368,6 @@ EXPORT void retro_set_input_state(input_state_t cb)
 
 EXPORT void retro_init(void)
 {
-    if (g_pin_core_threads) pin_calling_thread();
     void (*f)(void) = (void (*)(void))sym("retro_init");
     if (f) f();
 }
@@ -347,7 +381,12 @@ FORWARD(bool, retro_serialize, (void *data, size_t size), (data, size), false)
 FORWARD(bool, retro_unserialize, (const void *data, size_t size), (data, size), false)
 FORWARD_VOID(retro_cheat_reset, (void), ())
 FORWARD_VOID(retro_cheat_set, (unsigned index, bool enabled, const char *code), (index, enabled, code))
-FORWARD(bool, retro_load_game, (const struct retro_game_info *game), (game), false)
+EXPORT bool retro_load_game(const struct retro_game_info *game)
+{
+    if (g_pin_core_threads) pin_core_threads();
+    bool (*f)(const struct retro_game_info *) = (bool (*)(const struct retro_game_info *))sym("retro_load_game");
+    return f ? f(game) : false;
+}
 FORWARD(bool, retro_load_game_special, (unsigned type, const struct retro_game_info *info, size_t num), (type, info, num), false)
 FORWARD_VOID(retro_unload_game, (void), ())
 FORWARD(unsigned, retro_get_region, (void), (), 0)

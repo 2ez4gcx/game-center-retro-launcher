@@ -39,7 +39,15 @@ diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
   | Màn hình tiêu đề | chưa đo riêng | khoảng 196 |
   | Trận đấu 3D | đứng máy | 46–53 (khoảng 40 nếu không bỏ khung hình) |
 
-  Tức là phim và menu đã đủ tốc độ; trận đấu 3D đạt khoảng 80–90% và khi đó chỉ vẽ một phần số khung hình. Trận đấu
+  **Trong app trên Note 9** (29/11/2026 tối, tốc độ đo theo lượng tiếng core phát ra, 100% = máy thật): khởi động
+  33–50% trong khoảng 10 giây đầu, logo / phim mở đầu / màn hình tiêu đề 94–100%, trận đấu 3D trình diễn 45–58%
+  (27–33 khung hình hiển thị mỗi giây), trận VS tự chơi 65–81%. Nút cảm ứng điều khiển được menu và trận đấu;
+  thoát-lưu rồi chơi tiếp đúng giữa trận. Chưa nghe kiểm tiếng (máy đang tắt tiếng) và chưa thử ghi thẻ nhớ trên máy thật.
+  Trận đấu trong app chậm hơn trình chạy thử vì hai lẽ: app gọi core một lần mỗi nhịp màn hình nên khung hình chậm hơn
+  16,7 ms mất trọn một nhịp, và khi máy ấm lên cụm nhân mạnh chỉ còn chạy 1,17 GHz (trình chạy thử lúc máy mát: 1,79 GHz).
+  Các lượt đo liên tiếp lúc máy nóng (pin 37–38°C) lệch nhau rất nhiều; số ở trên là lượt đo sau khi để máy nguội.
+
+  Theo trình chạy thử, phim và menu đủ tốc độ; trận đấu 3D đạt khoảng 80–90% và khi đó chỉ vẽ một phần số khung hình. Trận đấu
   nghẽn ở tổng lượng tính toán: bộ dựng hình phần mềm viết bằng C cộng với luồng EE đã dùng gần hết 4 nhân mạnh.
   Bộ dựng hình OpenGL của core trên Mali chỉ đạt 5–7 khung hình/giây ở trận đấu nên app không dùng.
 
