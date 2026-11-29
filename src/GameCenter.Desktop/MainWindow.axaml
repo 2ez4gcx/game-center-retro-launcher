@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:GameCenter.Desktop"
         x:Class="GameCenter.Desktop.MainWindow"
-        Title="Game Center" Width="1320" Height="860" MinWidth="960" MinHeight="620"
+        Title="Game Center" Icon="/Assets/gamecenter.ico" Width="1320" Height="860" MinWidth="960" MinHeight="620"
         WindowStartupLocation="CenterScreen">
     <Panel>
         <!-- Lưới mờ và quầng sáng trang trí phía sau -->

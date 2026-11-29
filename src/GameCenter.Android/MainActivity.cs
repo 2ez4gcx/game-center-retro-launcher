@@ -8,6 +8,8 @@ namespace GameCenter.Droid;
 
 [Activity(
     Label = "Game Center",
+    Icon = "@mipmap/ic_launcher",
+    RoundIcon = "@mipmap/ic_launcher_round",
     Theme = "@style/GameCenterTheme",
     MainLauncher = true,
     Exported = true,

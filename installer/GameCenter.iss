@@ -37,6 +37,7 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\GameCenter.exe
+SetupIconFile=..\assets\gamecenter.ico
 LicenseFile={#PublishDir}\Licenses\GameCenter-LICENSE.txt
 
 [Languages]
