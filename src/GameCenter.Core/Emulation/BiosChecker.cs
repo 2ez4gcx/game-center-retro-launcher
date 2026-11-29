@@ -14,7 +14,10 @@ public enum BiosState
     Missing,
 }
 
-/// <summary>Luồng kiểm tra BIOS (mục 11). Game Center không bao giờ đóng gói hoặc tải BIOS.</summary>
+/// <summary>
+/// Luồng kiểm tra BIOS (mục 11). Game Center không bao giờ đóng gói hoặc tải BIOS của hãng; riêng PS2 bộ cài kèm
+/// BIOS do dự án tự viết (<see cref="Ps2Bios.ProjectFile"/>).
+/// </summary>
 public static class BiosChecker
 {
     /// <summary>Chuẩn bị trước khi chạy game: đưa BIOS người dùng đã chép vào đúng chỗ core tìm.</summary>
@@ -89,6 +92,25 @@ public static class Ps2Bios
     {
         var dir = CoreDir(biosDir);
         return Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(IsBios);
+    }
+
+    /// <summary>
+    /// BIOS PS2 do dự án tự viết (mã nguồn bios/ps2, không có mã của Sony). Bộ cài để ở
+    /// &lt;thư mục cài&gt;/Emulators/System/pcsx2/bios, <see cref="SystemAssets"/> chép sang BIOS/pcsx2/bios.
+    /// </summary>
+    public const string ProjectFile = "gamecenter-ps2-bios.bin";
+
+    /// <summary>
+    /// File BIOS core nên dùng (tên file trong BIOS/pcsx2/bios), null nếu không có BIOS nào. BIOS người dùng sao lưu
+    /// từ máy PS2 được ưu tiên vì chạy được nhiều game hơn; không có thì dùng BIOS của dự án.
+    /// </summary>
+    public static string? Choose(string biosDir)
+    {
+        var dir = CoreDir(biosDir);
+        if (!Directory.Exists(dir)) return null;
+        var all = Directory.GetFiles(dir).Where(IsBios).Select(Path.GetFileName).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        return all.FirstOrDefault(f => !f!.Equals(ProjectFile, StringComparison.OrdinalIgnoreCase))
+            ?? all.FirstOrDefault();
     }
 
     /// <summary>
