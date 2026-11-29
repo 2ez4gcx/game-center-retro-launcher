@@ -16,6 +16,17 @@ diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
   (file thẻ có thư mục `BASLUS-21575NARUTO2`); cần analog điều khiển được nhân vật; bấm ngẫu nhiên 4 phút liền thì đánh xong một
   trận và sang trận kế ở màn khác, không sập, tốc độ giữ 99–100%. Hình dựng bằng `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
   `GL_EXT_shader_io_blocks`.
+  So với core Play! (core PS2 trước đây của bản Android, tự giả lập BIOS) trên cùng máy ảo, cùng game, để game tự chạy
+  240 giây từ lúc mở, tốc độ đo theo lượng tiếng core phát ra (29/11/2026):
+
+  | Cảnh | LRPS2 + BIOS này | Play! |
+  |---|---|---|
+  | Logo, phim mở đầu | 99–100% | 58–79% |
+  | Màn hình tiêu đề | 100% | không giữ nhịp (đo được 132–133%) |
+  | Trận đấu 3D trình diễn | 72–101% | 14–17% (khoảng 7 khung hình/giây) |
+
+  Sau 240 giây LRPS2 đã sang trận trình diễn thứ hai, Play! mới ở trận đầu. Máy ảo chạy bằng CPU máy tính nên các con
+  số này không nói điện thoại nhanh chậm ra sao, chỉ so hai core với nhau.
 - Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
   tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện với đúng thiết
   lập app dùng (dựng hình phần mềm, tắt MTVU, luồng ghim vào 4 nhân mạnh, tự bỏ khung hình khi chậm); 60 khung hình/giây
