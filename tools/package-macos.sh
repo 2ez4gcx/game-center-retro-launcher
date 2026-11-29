@@ -64,6 +64,10 @@ curl -fL "https://buildbot.libretro.com/assets/system/PPSSPP.zip" -o "$WORK/PPSS
 unzip -o -q "$WORK/PPSSPP.zip" -d "$EMU/System"
 test -f "$EMU/System/PPSSPP/ppge_atlas.zim"
 
+echo "==> BIOS PS2 do dự án tự viết (dùng khi người chơi không có BIOS của máy PS2)"
+mkdir -p "$EMU/System/pcsx2/bios"
+cp "$ROOT/bios/ps2/dist/gamecenter-ps2-bios.bin" "$EMU/System/pcsx2/bios/"
+
 echo "==> Giấy phép"
 curl -fL "https://raw.githubusercontent.com/libretro/RetroArch/v$RA_VERSION/COPYING" -o "$BIN/Licenses/RetroArch-LICENSE.txt"
 

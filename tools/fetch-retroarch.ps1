@@ -77,6 +77,12 @@ if (Test-Path (Join-Path $systemDir 'PPSSPP')) { Remove-Item (Join-Path $systemD
 Expand-Archive $ppssppZip -DestinationPath $systemDir -Force
 if (-not (Test-Path (Join-Path $systemDir 'PPSSPP/ppge_atlas.zim'))) { throw 'PPSSPP.zip không có PPSSPP/ppge_atlas.zim như mong đợi' }
 
+# 2c. BIOS PS2 do dự án tự viết (bios/ps2, không có mã của Sony): Game Center chép sang BIOS/pcsx2/bios và dùng khi
+#     người chơi không có BIOS sao lưu từ máy PS2
+$ps2Bios = Join-Path $systemDir 'pcsx2/bios'
+New-Item -ItemType Directory -Force $ps2Bios | Out-Null
+Copy-Item (Join-Path $PSScriptRoot '../bios/ps2/dist/gamecenter-ps2-bios.bin') $ps2Bios -Force
+
 # 3. Kiểm tra: không có chương trình DuckStation (file chạy / thư viện).
 #    RetroArch tự kèm vài file mô tả có chữ "duckstation" (info/duckstation_libretro.info, shader .params) — không tính.
 $duck = Get-ChildItem $OutDir -Recurse -File -ErrorAction SilentlyContinue |

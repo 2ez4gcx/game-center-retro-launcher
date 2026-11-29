@@ -27,7 +27,7 @@ Install → Next → Finish → Copy games → Play
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Every build already includes .NET 8, RetroArch and the emulator cores; nothing else to install. **No games or BIOS files are included.**
+Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Every build already includes .NET 8, RetroArch and the emulator cores; nothing else to install. **No games and no official BIOS files are included**; for PS2 a BIOS written by the project is bundled (see below).
 
 | OS | File | How to install |
 |---|---|---|
@@ -59,7 +59,7 @@ Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-re
 
 PS1 games run without a BIOS (OpenBIOS). Adding a BIOS you backed up yourself to the `BIOS` folder improves compatibility.
 
-**PS2 requires a BIOS** dumped from your own PS2: copy the BIOS file (usually `SCPH-xxxxx.bin`, 4 MB, any name works) straight into the `BIOS` folder and Game Center moves it to where the core expects it (`BIOS/pcsx2/bios/`). PS2 needs a fairly powerful computer (a 4-core CPU and a dedicated or recent built-in GPU) and a controller with analog sticks. PS2 on Apple-chip Macs is untested.
+**PS2 runs without a BIOS file** (from version 0.4.2): Game Center bundles a [PS2 BIOS written by the project](https://github.com/2ez4gcx/gamecenter-ps2-bios) (no Sony code). It has only been tested thoroughly with one game, so if you have a BIOS dumped from your own PS2, add it: copy the BIOS file (usually `SCPH-xxxxx.bin`, 4 MB, any name works) straight into the `BIOS` folder; Game Center moves it to where the core expects it (`BIOS/pcsx2/bios/`) and uses it instead of the bundled one. PS2 needs a fairly powerful computer (a 4-core CPU and a dedicated or recent built-in GPU) and a controller with analog sticks. PS2 on Apple-chip Macs is untested.
 
 **Arcade games:** copy the `.zip` file into `Games` (or `Games/Arcade`) and **keep its file name**, which is the game code (`dino.zip`, `kof98.zip`): the emulator recognizes games by file name. Game Center shows the full name and checks the ROM set against FinalBurn Neo's list:
 
@@ -158,11 +158,11 @@ Yes. Completely free, no ads, no paid features.
 
 ### Does it come with games?
 
-No. Game Center includes no games and no BIOS files. Use games and BIOS files you legally own, for example backups of your own discs and cartridges.
+No. Game Center includes no games and no official BIOS files (only a PS2 BIOS written by the project). Use games and BIOS files you legally own, for example backups of your own discs and cartridges.
 
 ### Do PS1 games need a BIOS? What about PS2?
 
-PS1 games run without one: copy them in and play. PS2 requires a BIOS dumped from your own PS2, see [Supported consoles](#supported-consoles).
+Neither needs one: copy the games in and play. PS2 uses the BIOS written by the project that ships with Game Center (from version 0.4.2); it has only been tested thoroughly with one game, so if a game does not run, copy a BIOS dumped from your own PS2 into the `BIOS` folder, see [Supported consoles](#supported-consoles).
 
 ### Can I play multi-disc PS1 games?
 
@@ -272,7 +272,7 @@ dotnet build src/GameCenter.Android -c Debug -t:Install
 
 ## License
 
-Game Center is free, with no ads and no paid features. RetroArch and each core keep their own licenses (see `Licenses/`). Snes9x, Genesis Plus GX and FinalBurn Neo only allow non-commercial distribution. Game Center is not an official product of Sony, Nintendo, Sega, SNK, Capcom or any other game company. No games or BIOS files are included.
+Game Center is free, with no ads and no paid features. RetroArch and each core keep their own licenses (see `Licenses/`). Snes9x, Genesis Plus GX and FinalBurn Neo only allow non-commercial distribution. Game Center is not an official product of Sony, Nintendo, Sega, SNK, Capcom or any other game company. No games and no official BIOS files are included.
 
 ---
 

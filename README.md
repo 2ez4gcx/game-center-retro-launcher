@@ -27,7 +27,7 @@ Cài đặt → Next → Finish → Chép game → Chơi
 
 ## Tải về
 
-Tải bản mới nhất ở mục [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Mọi bản đều đã kèm sẵn .NET 8, RetroArch và các core giả lập, không cần cài thêm gì. **Không kèm game hay BIOS.**
+Tải bản mới nhất ở mục [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Mọi bản đều đã kèm sẵn .NET 8, RetroArch và các core giả lập, không cần cài thêm gì. **Không kèm game và không kèm BIOS của hãng**; riêng PS2 có kèm BIOS do dự án tự viết (xem dưới).
 
 | Hệ điều hành | File | Cách cài |
 |---|---|---|
@@ -59,7 +59,7 @@ Tải bản mới nhất ở mục [Releases](https://github.com/2ez4gcx/game-ce
 
 PS1 chơi được ngay không cần BIOS (OpenBIOS). Thêm BIOS bạn tự sao lưu vào thư mục `BIOS\` để tương thích tốt hơn.
 
-**PS2 bắt buộc có BIOS** sao lưu (dump) từ máy PS2 của bạn: chép file BIOS (thường là `SCPH-xxxxx.bin`, 4 MB, tên gì cũng được) thẳng vào thư mục `BIOS\`, Game Center tự chuyển vào đúng chỗ core cần (`BIOS\pcsx2\bios\`). PS2 cần máy tính khá mạnh (nên có CPU 4 nhân và card đồ họa rời hoặc đồ họa tích hợp đời mới) và tay cầm có cần analog. Bản PS2 trên Mac chip Apple chưa được kiểm tra.
+**PS2 chơi được không cần BIOS** (từ bản 0.4.2): Game Center kèm sẵn [BIOS PS2 do dự án tự viết](https://github.com/2ez4gcx/gamecenter-ps2-bios) (không có mã của Sony). BIOS này mới thử kỹ với một game, nên nếu có BIOS sao lưu (dump) từ máy PS2 của bạn thì hãy chép vào: chép file BIOS (thường là `SCPH-xxxxx.bin`, 4 MB, tên gì cũng được) thẳng vào thư mục `BIOS\`, Game Center tự chuyển vào đúng chỗ core cần (`BIOS\pcsx2\bios\`) và dùng BIOS đó thay cho BIOS tự viết. PS2 cần máy tính khá mạnh (nên có CPU 4 nhân và card đồ họa rời hoặc đồ họa tích hợp đời mới) và tay cầm có cần analog. Bản PS2 trên Mac chip Apple chưa được kiểm tra.
 
 **Game thùng:** chép file `.zip` vào `Games\` (hoặc `Games\Arcade\`) và **giữ nguyên tên file**, đó là mã game (`dino.zip`, `kof98.zip`): giả lập nhận game theo tên file. Game Center hiện tên đầy đủ và kiểm tra bộ ROM theo danh sách của FinalBurn Neo:
 
@@ -160,11 +160,11 @@ Có. Miễn phí hoàn toàn, không quảng cáo, không có tính năng trả 
 
 ### Có kèm sẵn game không?
 
-Không. Game Center không kèm game hay BIOS. Hãy dùng game và BIOS bạn sở hữu hợp pháp, ví dụ tự sao lưu từ đĩa hoặc băng game của mình.
+Không. Game Center không kèm game và không kèm BIOS của hãng (chỉ kèm BIOS PS2 do dự án tự viết). Hãy dùng game và BIOS bạn sở hữu hợp pháp, ví dụ tự sao lưu từ đĩa hoặc băng game của mình.
 
 ### Chơi game PS1 có cần BIOS không? Còn PS2?
 
-PS1 không cần, chép game vào là chơi được. PS2 bắt buộc có BIOS sao lưu từ máy PS2 của bạn, xem mục [Hệ máy hỗ trợ](#hệ-máy-hỗ-trợ).
+Cả hai đều không cần, chép game vào là chơi được. PS2 dùng BIOS do dự án tự viết đi kèm Game Center (từ bản 0.4.2); BIOS này mới thử kỹ với một game, game nào không chạy thì chép BIOS sao lưu từ máy PS2 của bạn vào thư mục `BIOS`, xem mục [Hệ máy hỗ trợ](#hệ-máy-hỗ-trợ).
 
 ### Game PS1 nhiều đĩa có chơi được không?
 
@@ -274,7 +274,7 @@ dotnet build src/GameCenter.Android -c Debug -t:Install
 
 ## Giấy phép
 
-Game Center miễn phí, không quảng cáo, không tính năng trả phí. RetroArch và các core giữ giấy phép riêng (xem `Licenses/`). Snes9x, Genesis Plus GX và FinalBurn Neo chỉ cho phép phân phối phi thương mại. Game Center không phải sản phẩm chính thức của Sony, Nintendo, Sega, SNK, Capcom hay hãng game nào khác. Không kèm game hay BIOS.
+Game Center miễn phí, không quảng cáo, không tính năng trả phí. RetroArch và các core giữ giấy phép riêng (xem `Licenses/`). Snes9x, Genesis Plus GX và FinalBurn Neo chỉ cho phép phân phối phi thương mại. Game Center không phải sản phẩm chính thức của Sony, Nintendo, Sega, SNK, Capcom hay hãng game nào khác. Không kèm game và không kèm BIOS của hãng.
 
 ---
 

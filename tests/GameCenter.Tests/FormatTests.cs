@@ -325,6 +325,35 @@ public class Ps2ScanTests
     }
 
     [Fact]
+    public void Ps2_ProjectBiosFromInstaller_UsedOnlyWhenUserHasNone()
+    {
+        using var env = new TestEnv();
+        // Thư mục cài giả trong thư mục tạm của bài kiểm thử (env.Paths.AppDir là thư mục dự án thật)
+        var paths = new AppPaths(Path.Combine(env.Root, "app"), env.Paths.DataDir, Os.Windows);
+        var shipped = Path.Combine(SystemAssets.SourceDir(paths), "pcsx2", "bios");
+        Directory.CreateDirectory(shipped);
+        File.WriteAllBytes(Path.Combine(shipped, Ps2Bios.ProjectFile), Fake.Ps2Bios());
+        var ps2 = env.Catalog.Get("PS2")!;
+        string Option(string key) => RetroArchConfig.Parse(File.ReadAllLines(paths.CoreOptionsCfg)).Last(x => x.Key == key).Value;
+
+        // Không có BIOS nào: chép BIOS của dự án từ bộ cài, chơi được, core được chỉ thẳng tới nó và vào game thẳng
+        Assert.Null(Ps2Bios.Choose(paths.BiosDir));
+        SystemAssets.Install(paths);
+        Assert.Equal(BiosState.Present, BiosChecker.Check(ps2, paths.BiosDir));
+        Assert.Equal(Ps2Bios.ProjectFile, Ps2Bios.Choose(paths.BiosDir));
+        RetroArchConfig.Write(paths, new AppSettings(), false);
+        Assert.Equal(Ps2Bios.ProjectFile, Option("pcsx2_bios"));
+        Assert.Equal("enabled", Option("pcsx2_fastboot"));
+
+        // Người chơi chép BIOS sao lưu từ máy PS2: dùng BIOS đó thay cho BIOS của dự án
+        File.WriteAllBytes(Path.Combine(paths.BiosDir, "SCPH-70012.bin"), Fake.Ps2Bios());
+        BiosChecker.Prepare(ps2, paths.BiosDir);
+        Assert.Equal("SCPH-70012.bin", Ps2Bios.Choose(paths.BiosDir));
+        RetroArchConfig.Write(paths, new AppSettings(), false);
+        Assert.Equal("SCPH-70012.bin", Option("pcsx2_bios"));
+    }
+
+    [Fact]
     public void BiosInGamesFolder_NotAGame_ImportedToBios()
     {
         using var env = new TestEnv();

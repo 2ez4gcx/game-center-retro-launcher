@@ -177,7 +177,15 @@ public static class RetroArchConfig
     public static void Write(AppPaths paths, AppSettings settings, bool vulkan)
     {
         MergeWrite(paths.RetroArchCfg, ManagedKeys(paths, settings, vulkan), paths.RetroArchBaseCfg);
-        MergeWrite(paths.CoreOptionsCfg, ManagedCoreOptions(settings, vulkan), null);
+        var options = ManagedCoreOptions(settings, vulkan);
+        // PS2: chọn hẳn file BIOS (BIOS người dùng nếu có, không thì BIOS của dự án). BIOS của dự án không có màn hình
+        // khởi động nên phải vào game thẳng.
+        if (Ps2Bios.Choose(paths.BiosDir) is { } ps2Bios)
+        {
+            options["pcsx2_bios"] = ps2Bios;
+            if (ps2Bios.Equals(Ps2Bios.ProjectFile, StringComparison.OrdinalIgnoreCase)) options["pcsx2_fastboot"] = "enabled";
+        }
+        MergeWrite(paths.CoreOptionsCfg, options, null);
     }
 
     /// <summary>Ghép: base (Defaults/retroarch-base.cfg) → file hiện có → khóa quản lý.</summary>
