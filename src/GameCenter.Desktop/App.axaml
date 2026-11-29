@@ -40,8 +40,9 @@
             <GradientStop Color="#FF3D9A" Offset="1"/>
         </LinearGradientBrush>
 
-        <FontFamily x:Key="TechFont">Bahnschrift, Segoe UI, SF Pro Display, Helvetica Neue, Ubuntu, DejaVu Sans, sans-serif</FontFamily>
-        <FontFamily x:Key="UiFont">Segoe UI, SF Pro Text, Helvetica Neue, Ubuntu, Noto Sans, DejaVu Sans, sans-serif</FontFamily>
+        <!-- Font đóng sẵn trong app (xem Program.cs); các tên sau dấu phẩy chỉ dùng khi không nạp được font đóng sẵn -->
+        <FontFamily x:Key="TechFont">fonts:GameCenter#Chakra Petch, Bahnschrift, Segoe UI, sans-serif</FontFamily>
+        <FontFamily x:Key="UiFont">fonts:GameCenter#Be Vietnam Pro, Segoe UI, Noto Sans, sans-serif</FontFamily>
     </Application.Resources>
 
     <Application.Styles>

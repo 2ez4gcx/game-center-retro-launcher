@@ -10,5 +10,9 @@
         <ColorPaletteResources x:Key="Light" Accent="#2E8BFF" />
       </FluentTheme.Palettes>
     </FluentTheme>
+    <!-- Font đóng sẵn trong app (xem MainActivity.CustomizeAppBuilder); mọi chữ bên dưới cửa sổ thừa hưởng -->
+    <Style Selector=":is(TopLevel)">
+      <Setter Property="TextElement.FontFamily" Value="fonts:GameCenter#Be Vietnam Pro, sans-serif" />
+    </Style>
   </Application.Styles>
 </Application>

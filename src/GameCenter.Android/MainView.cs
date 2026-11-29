@@ -85,7 +85,7 @@ public sealed class MainView : UserControl
         // Màn hình rộng (điện thoại xoay ngang, máy tính bảng, TV): một hàng, để dành chiều cao cho danh sách game
         // (điện thoại xoay ngang mà giữ ba hàng thì chỉ còn thấy một game).
         var header = new Grid { Margin = new Thickness(16, 12, 16, 4) };
-        var title = new TextBlock { Text = "Game Center", FontSize = 28, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = "Game Center", FontSize = 30, FontWeight = FontWeight.Bold, FontFamily = new FontFamily(MainActivity.TitleFont), VerticalAlignment = VerticalAlignment.Center };
         var actions = new UniformGrid { Columns = 3 };
         actions.Children.Add(scan);
         actions.Children.Add(settings);

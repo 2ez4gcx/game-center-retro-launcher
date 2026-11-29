@@ -61,6 +61,8 @@
   <ItemGroup>
     <AndroidAsset Include="..\..\Defaults\**\*" Link="Assets\Defaults\%(RecursiveDir)%(Filename)%(Extension)" />
     <AndroidAsset Include="..\..\Licenses\**\*" Link="Assets\Licenses\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Font Be Vietnam Pro và Chakra Petch (Google Fonts, OFL), dùng chung với bản máy tính -->
+    <AvaloniaResource Include="..\..\assets\fonts\*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" />
     <!-- Tài nguyên core cần trong thư mục hệ thống (PPSSPP: phông chữ, flash0...), tải bằng tools/fetch-android-cores.ps1 -->
     <AndroidAsset Include="system\**\*" Link="Assets\System\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- BIOS PS2 do dự án tự viết (mã nguồn: bios/ps2, dựng bằng bios/ps2/build.ps1) cho core LRPS2 -->
