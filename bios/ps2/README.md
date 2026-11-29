@@ -10,25 +10,27 @@ bằng BIOS này qua hết các phim mở đầu, logo, menu chính, màn chọn
 diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
 
 **Trên Android (cùng ngày):**
-- Máy ảo x86_64 (`pcsx2_libretro_android.so` của buildbot libretro), chạy trong app với thiết lập mặc định: game đạt 99–100%
+- Máy ảo x86_64 (core dựng từ cùng mã nguồn đã vá), chạy trong app với thiết lập mặc định: game đạt 95–100%
   tốc độ (đo theo tiếng) tới cả trận đấu 3D tự chơi; nút cảm ứng điều khiển được menu và trận đấu; game định dạng thẻ nhớ và
   ghi save được; "lưu chỗ đang chơi" lúc thoát và chơi tiếp đúng chỗ đều chạy. Mở lại app thì game vẫn thấy dữ liệu của nó trên thẻ nhớ
   (file thẻ có thư mục `BASLUS-21575NARUTO2`); cần analog điều khiển được nhân vật; bấm ngẫu nhiên 4 phút liền thì đánh xong một
   trận và sang trận kế ở màn khác, không sập, tốc độ giữ 99–100%. Hình dựng bằng `pcsx2_renderer=Software (SW)`. Bộ dựng hình OpenGL không dùng được ở đó vì GL của máy ảo thiếu
   `GL_EXT_shader_io_blocks`.
 - Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
-  tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện, tắt MTVU
-  (60 khung hình/giây là đủ tốc độ). Cột giữa là thiết lập app dùng: dựng hình phần mềm, các luồng ghim vào 4 nhân mạnh.
+  tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện với đúng thiết
+  lập app dùng (dựng hình phần mềm, tắt MTVU, luồng ghim vào 4 nhân mạnh, tự bỏ khung hình khi chậm); 60 khung hình/giây
+  là đủ tốc độ, số lớn hơn 60 là còn dư sức:
 
-  | Cảnh | Dựng hình phần mềm, ghim nhân mạnh | OpenGL (không ghim) |
+  | Cảnh | 28/11, core gốc + BIOS đầu tiên | 29/11, bản hiện tại |
   |---|---|---|
-  | Khởi động, logo | 100–156 | chưa đo riêng |
-  | Phim mở đầu | 33–45 (không ghim: 14–24) | 26–38 |
-  | Màn hình tiêu đề | 50–60 trở lên | 60 trở lên |
-  | Trận đấu 3D | 33–37 (không ghim: 28–35) | 5–7 trong app (17 trong trình chạy thử) |
+  | Khởi động, logo | 10–22 | 100–150 |
+  | Phim mở đầu | 10–22 | 55–90 |
+  | Màn hình tiêu đề | chưa đo riêng | khoảng 196 |
+  | Trận đấu 3D | đứng máy | 46–53 (khoảng 40 nếu không bỏ khung hình) |
 
-  Tức là chưa đủ tốc độ ở phim và trận đấu (khoảng 55–75%). Phim nghẽn ở bộ giải mã hình (IPU) của core; trận đấu nghẽn
-  ở bộ dựng hình (bản arm64 của bộ dựng hình phần mềm chạy mã C, chưa có mã dịch như bản x86).
+  Tức là phim và menu đã đủ tốc độ; trận đấu 3D đạt khoảng 80–90% và khi đó chỉ vẽ một phần số khung hình. Trận đấu
+  nghẽn ở tổng lượng tính toán: bộ dựng hình phần mềm viết bằng C cộng với luồng EE đã dùng gần hết 4 nhân mạnh.
+  Bộ dựng hình OpenGL của core trên Mali chỉ đạt 5–7 khung hình/giây ở trận đấu nên app không dùng.
 
 Ba việc đã làm để tới được mức này, đều tìm ra bằng cách chạy `test/runcore.c` dựng cho Android ngay trên Note 9 (qua
 `adb shell`, đo bằng `simpleperf`):
@@ -42,6 +44,17 @@ Ba việc đã làm để tới được mức này, đều tìm ra bằng cách
 3. **Bản vá core 0002**: trình điều khiển Mali có `GL_EXT_buffer_storage` nhưng bộ đệm ánh xạ thường trực (8–128 MB mỗi
    cái) làm luồng phụ của nó sao chép bộ nhớ liên tục; chuyển sang `glBufferData` thì phim mở đầu trong app từ 10–16 lên
    23–38 khung hình/giây. (Thử `glBufferSubData` thì Note 9 tự khởi động lại: không dùng.)
+
+4. **Bản vá core 0003**: core gốc bắt luồng EE đứng chờ ở mỗi vsync cho tới khi luồng dựng hình xử lý xong khung hình đó,
+   nên hai luồng thay phiên nhau. Cho EE chạy trước tối đa hai khung hình (kèm bản chụp thanh ghi hiển thị của từng vsync)
+   thì phim mở đầu từ 33–45 lên 57–65 và màn hình tiêu đề từ 60–90 lên khoảng 196.
+5. **Bản vá core 0004**: biên dịch sẵn bản chuyên biệt của hàm tô điểm ảnh cho 16 kiểu vẽ chiếm khoảng 90% số điểm ảnh của
+   trận đấu: trận đấu từ khoảng 35 lên 41–45.
+6. **Bản vá core 0005**: thiết lập `pcsx2_sw_frameskip=auto`, khi khung hình chạy lâu hơn máy thật thì bỏ vẽ tối đa 2/3
+   số khung hình (game giữ tốc độ và tiếng): trận đấu lên 46–53.
+7. **Ghim luồng vào nhân mạnh** (trình phát của app, `android/player`): phim mở đầu từ 14–24 lên 33–45 trước khi có bản vá 0003.
+
+Đã thử mà không giúp: thêm luồng dựng hình (4 nhân mạnh đã kín), giảm nhịp EE, đổi cơ chế đánh thức luồng của core.
 
 Ngoài ra `pcsx2_mtvu=disabled`: bật MTVU thì màn hình tiêu đề chỉ 23 khung hình/giây thay vì 150 (dựng hình phần mềm).
 

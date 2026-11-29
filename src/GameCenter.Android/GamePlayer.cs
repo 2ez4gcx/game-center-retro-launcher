@@ -191,7 +191,13 @@ public sealed class GamePlayer
         // Dựng hình bằng phần mềm: trên Note 9 (Mali-G72) trận đấu 3D đạt 30-35 khung/giây, còn bộ dựng hình OpenGL của core
         // chỉ 5-7 (OpenGL nhanh hơn ở phim và màn hình 2D; muốn thử thì ghi pcsx2_renderer=OpenGL vào Config/core-options.txt)
         if (Is("pcsx2"))
-            return new[] { "pcsx2_bios=" + Ps2BiosFile, "pcsx2_fastboot=enabled", "pcsx2_mtvu=disabled", "pcsx2_renderer=Software (SW)" };
+            // pcsx2_sw_frameskip (bản vá của dự án, android/lrps2): khi máy không kịp thì bỏ vẽ tối đa 2/3 số khung hình để
+            // game giữ đúng tốc độ và tiếng (Note 9, trận đấu 3D: khoảng 40 lên 47-54 khung hình/giây)
+            return new[]
+            {
+                "pcsx2_bios=" + Ps2BiosFile, "pcsx2_fastboot=enabled", "pcsx2_mtvu=disabled", "pcsx2_renderer=Software (SW)",
+                "pcsx2_sw_frameskip=auto",
+            };
         return Array.Empty<string>();
     }
 

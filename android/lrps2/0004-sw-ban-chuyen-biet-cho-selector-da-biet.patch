@@ -1,0 +1,70 @@
+diff --git a/pcsx2/GS/Renderers/SW/GSDrawScanline.c b/pcsx2/GS/Renderers/SW/GSDrawScanline.c
+index f4a66d7..d7cc28f 100644
+--- a/pcsx2/GS/Renderers/SW/GSDrawScanline.c
++++ b/pcsx2/GS/Renderers/SW/GSDrawScanline.c
+@@ -616,7 +616,7 @@ static GS_VEC_INLINE void sample(GSScanlineSelector sel, const GSScanlineGlobalD
+ 	}
+ }
+ 
+-static void c_draw_scanline_sel(int pixels, int left, int top, const GSVertexSW* scan, GSScanlineLocalData* local, GSScanlineSelector sel)
++static GS_VEC_INLINE void c_draw_scanline_sel(int pixels, int left, int top, const GSVertexSW* scan, GSScanlineLocalData* local, GSScanlineSelector sel)
+ {
+ 	const GSScanlineGlobalData* global = global_of(local);
+ 	const u32 (*const_test)[4] = g_const.m_test_128b;
+@@ -1410,6 +1410,47 @@ static void c_draw_scanline(int pixels, int left, int top, const GSVertexSW* sca
+ 	c_draw_scanline_sel(pixels, left, top, scan, local, global_of(local)->sel);
+ }
+ 
++/* Game Center: the selectors below get a copy of the rasterizer compiled
++ * with the selector as a constant, so every test of a selector field folds
++ * away and only that draw's work is left in the loop: what the generated
++ * code does on x86, for the selectors that are known ahead of time. Any
++ * other selector draws with the general copy, as before. The list is the
++ * selectors that covered 1% or more of the pixels of a 3D fight in the game
++ * the port was tested with (Naruto: Ultimate Ninja 2); add to it from a
++ * histogram of sel.key by pixel count. */
++#define GS_SL_KNOWN(X) 	X(0x0011101f112e8b60ULL) \
++	X(0x001592851123804cULL) \
++	X(0x0011101f112e9360ULL) \
++	X(0x001192851123004cULL) \
++	X(0x001592851223004cULL) \
++	X(0x0015101f11268b60ULL) \
++	X(0x000d101f112e8b60ULL) \
++	X(0x0001900510a0404cULL) \
++	X(0x000d101f112e9360ULL) \
++	X(0x000d101f112e8360ULL) \
++	X(0x001992813fc1904cULL) \
++	X(0x000d92851123004cULL) \
++	X(0x001992813fc3004cULL) \
++	X(0x001110193fce8860ULL) \
++	X(0x0001101512204070ULL) \
++	X(0x0001101510a04070ULL)
++
++#define GS_SL_DEFINE(K) 	static void c_draw_scanline_##K(int pixels, int left, int top, const GSVertexSW* scan, GSScanlineLocalData* local) 	{ 		GSScanlineSelector sel; 		sel.key = K; 		c_draw_scanline_sel(pixels, left, top, scan, local, sel); 	}
++GS_SL_KNOWN(GS_SL_DEFINE)
++#undef GS_SL_DEFINE
++
++typedef void (*c_draw_scanline_fn)(int pixels, int left, int top, const GSVertexSW* scan, GSScanlineLocalData* local);
++static c_draw_scanline_fn c_draw_scanline_for(u64 key)
++{
++	switch (key)
++	{
++#define GS_SL_CASE(K) case K: return c_draw_scanline_##K;
++	GS_SL_KNOWN(GS_SL_CASE)
++#undef GS_SL_CASE
++		default: return c_draw_scanline;
++	}
++}
++
+ static void c_draw_edge(int pixels, int left, int top, const GSVertexSW* scan, GSScanlineLocalData* local)
+ {
+ 	GSScanlineSelector sel = global_of(local)->sel;
+@@ -1437,7 +1478,7 @@ bool GS_SW(gs_draw_scanline_setup_draw)(gs_draw_scanline* ds, gs_rasterizer_data
+ {
+ 	(void)ds;
+ 	data->setup_prim = c_setup_prim;
+-	data->draw_scanline = c_draw_scanline;
++	data->draw_scanline = c_draw_scanline_for(data->global.sel.key);
+ 	data->draw_edge = data->global.sel.aa1 ? c_draw_edge : NULL;
+ 	return true;
+ }

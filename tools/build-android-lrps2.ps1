@@ -1,9 +1,9 @@
-﻿# Dựng core PS2 (LRPS2, bản libretro của PCSX2, GPL-3.0) cho Android arm64 từ mã nguồn, có áp bản vá của dự án,
-# rồi chép vào src/GameCenter.Android/cores/arm64-v8a/libpcsx2_libretro_android.so.
+﻿# Dựng core PS2 (LRPS2, bản libretro của PCSX2, GPL-3.0) cho Android từ mã nguồn, có áp bản vá của dự án,
+# rồi chép vào src/GameCenter.Android/cores/<abi>/libpcsx2_libretro_android.so. Thêm -Abi x86_64 để dựng cho máy ảo.
 #
-# Vì sao không dùng bản dựng sẵn của buildbot libretro cho arm64: bộ dịch mã arm64 của core còn một lỗi làm game đứng
-# ở cảnh 3D (xem android/lrps2/*.patch). Bản x86_64 (máy ảo) không dính lỗi đó, vẫn lấy từ buildbot bằng
-# tools/fetch-android-cores.ps1.
+# Vì sao không dùng bản dựng sẵn của buildbot libretro: bộ dịch mã arm64 của core còn một lỗi làm game đứng ở cảnh 3D,
+# và trên điện thoại core cần thêm vài thay đổi mới đạt tốc độ chơi được (xem android/lrps2/*.patch và
+# Licenses/Android/LRPS2-Android-SOURCE.txt). Bản x86_64 dựng từ cùng mã nguồn để thử được đúng các thay đổi đó.
 #
 # Cần: git, Android NDK (đã thử r28), CMake và Ninja (bản đi kèm Android SDK dùng được).
 #   ./tools/build-android-lrps2.ps1 -Ndk "$env:LOCALAPPDATA\Android\Sdk\ndk\28.2.13676358"

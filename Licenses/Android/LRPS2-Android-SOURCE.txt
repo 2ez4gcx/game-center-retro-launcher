@@ -2,7 +2,8 @@ LRPS2 (core PS2 của bản Android, bản libretro của PCSX2)
 Giấy phép: GNU General Public License phiên bản 3 hoặc mới hơn (xem Licenses/Core-LICENSES/lrps2.txt)
 Mã nguồn gốc: https://github.com/libretro/ps2
 
-Bản arm64 (điện thoại, máy tính bảng) trong APK do Game Center tự dựng từ mã nguồn trên, CÓ SỬA ĐỔI:
+Core trong APK (arm64 cho điện thoại, máy tính bảng và x86_64 cho máy ảo) do Game Center tự dựng từ mã nguồn trên,
+CÓ SỬA ĐỔI:
   - Bản mã nguồn: commit 34e06fccbda3c601ee71dc131050807545855821 (27/11/2026)
   - Bản vá của Game Center: thư mục android/lrps2 trong mã nguồn Game Center
     (https://github.com/2ez4gcx/game-center-retro-launcher)
@@ -11,9 +12,14 @@ Bản arm64 (điện thoại, máy tính bảng) trong APK do Game Center tự d
       và game đứng ở cảnh 3D.
       0002-opengl-mali-khong-dung-bo-dem-anh-xa-thuong-truc.patch (28/11/2026): bộ dựng hình OpenGL không dùng
       bộ đệm ánh xạ thường trực trên GPU Mali của ARM (trình điều khiển sao chép cả bộ đệm, rất chậm).
-  - Cách dựng lại: tools/build-android-lrps2.ps1 trong mã nguồn Game Center.
-
-Bản x86_64 (máy ảo Android) là bản dựng sẵn của libretro buildbot, không sửa đổi.
+      0003-mtgs-ee-chay-truoc-hai-khung-hinh.patch (29/11/2026): luồng EE được chạy trước luồng dựng hình tối đa hai
+      khung hình (như hàng đợi vsync của PCSX2 gốc) thay vì hai luồng thay phiên nhau; biến môi trường
+      PCSX2_MTGS_RUN_AHEAD=0 trả về cách cũ.
+      0004-sw-ban-chuyen-biet-cho-selector-da-biet.patch (29/11/2026): bộ dựng hình phần mềm viết bằng C có thêm bản
+      biên dịch sẵn cho một số kiểu tô điểm ảnh hay gặp.
+      0005-sw-tu-bo-khung-hinh-khi-cham.patch (29/11/2026): thiết lập mới pcsx2_sw_frameskip (disabled / auto) cho bộ
+      dựng hình phần mềm.
+  - Cách dựng lại: tools/build-android-lrps2.ps1 trong mã nguồn Game Center (thêm -Abi x86_64 cho máy ảo).
 
 BIOS PS2 đóng trong APK (assets/System/pcsx2/bios/gamecenter-ps2-bios.bin)
   Do Game Center tự viết từ đầu (mã nguồn: thư mục bios/ps2), không có mã hay dữ liệu của Sony.

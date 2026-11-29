@@ -1,0 +1,187 @@
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index d9a6a52..3fcf317 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -636,6 +636,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "100%"
+    },
++   {
++      "pcsx2_sw_frameskip",
++      "Video > Software Renderer Frame Skip",
++      "Software Renderer Frame Skip",
++      "Auto: when the software renderer cannot keep up, it leaves out the picture of up to two frames in three so the game keeps its speed and sound. Effects that reuse the previous frame can look different while it skips. Only used by the software renderer.",
++      NULL,
++      "video",
++      {
++         { "disabled", NULL },
++         { "auto", NULL },
++         { NULL, NULL },
++      },
++      "disabled"
++   },
+    {
+       "pcsx2_sw_renderer_threads",
+       "Video > Software Renderer Extra Threads",
+diff --git a/libretro/main.c b/libretro/main.c
+index 6addc9e..d636cb4 100644
+--- a/libretro/main.c
++++ b/libretro/main.c
+@@ -1177,6 +1177,12 @@ static void check_variables(bool first_run)
+ 		}
+ 	}
+ 
++	{
++		extern int gs_sw_frameskip_auto; /* GS/Renderers/Common/GSPresent.c */
++		var.key = "pcsx2_sw_frameskip";
++		gs_sw_frameskip_auto = (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && !strcmp(var.value, "auto")) ? 1 : 0;
++	}
++
+ 	if (setting_plugin_type == PLUGIN_GSDX_SW)
+ 	{
+ 		var.key = "pcsx2_sw_renderer_threads";
+diff --git a/pcsx2/GS/Renderers/Common/GSPresent.c b/pcsx2/GS/Renderers/Common/GSPresent.c
+index 86bca4c..ac1ac69 100644
+--- a/pcsx2/GS/Renderers/Common/GSPresent.c
++++ b/pcsx2/GS/Renderers/Common/GSPresent.c
+@@ -51,6 +51,10 @@ void gs_present_init(gs_present* p, void* gs, const gs_present_ops* ops, gs_pcrt
+ 	p->transfer_n    = transfer_n;
+ }
+ 
++int gs_sw_frameskip_auto;
++long long gs_frame_begin_usec;
++bool gs_present_dup_frame;
++
+ bool gs_present_idle_frame(const gs_present* p)
+ {
+ 	return p->last_draw_n == *p->draw_n && p->last_transfer_n == *p->transfer_n;
+@@ -510,6 +514,20 @@ void gs_present_vsync(gs_present* p, u32 field, bool registers_written, bool idl
+ 
+ 	m_disp_fb_sprite_blits = 0;
+ 
++	if (gs_present_dup_frame)
++	{
++		/* Nothing was drawn for this frame: no merge, and the frontend
++		 * is handed the last picture again. */
++		gs_present_dup_frame = false;
++		p->last_draw_n       = *p->draw_n;
++		p->last_transfer_n   = *p->transfer_n;
++		if (gs_present_begin(true))
++			dev->m_ops->end_present(dev);
++		/* (a retro_run that shows nothing new still says so) */
++		video_cb(NULL, 0, 0, 0);
++		return;
++	}
++
+ 	if (GSConfig.SkipDuplicateFrames)
+ 	{
+ 		bool unique_frame;
+diff --git a/pcsx2/GS/Renderers/Common/GSPresent.h b/pcsx2/GS/Renderers/Common/GSPresent.h
+index a37abfa..4570270 100644
+--- a/pcsx2/GS/Renderers/Common/GSPresent.h
++++ b/pcsx2/GS/Renderers/Common/GSPresent.h
+@@ -77,6 +77,15 @@ bool gs_present_merge(gs_present* p, int field);
+ void gs_present_vsync(gs_present* p, u32 field, bool registers_written, bool idle_frame);
+ /* Nothing drawn or transferred since the last vsync */
+ bool gs_present_idle_frame(const gs_present* p);
++
++/* Game Center: the software renderer's automatic frame skip (GSRendererSW.cpp).
++ * gs_sw_frameskip_auto: the option, set by the frontend glue.
++ * gs_frame_begin_usec: when the frontend's thread entered this retro_run.
++ * gs_present_dup_frame: the next vsync presents no new picture (the frame's
++ * draws were skipped); the frontend shows the last one again. */
++extern int gs_sw_frameskip_auto;
++extern long long gs_frame_begin_usec;
++extern bool gs_present_dup_frame;
+ /* The device's pool emptied, where that does not crash the API */
+ void gs_present_purge_pool(void);
+ 
+diff --git a/pcsx2/GS/Renderers/SW/GSRendererSW.cpp b/pcsx2/GS/Renderers/SW/GSRendererSW.cpp
+index f830c3f..969f291 100644
+--- a/pcsx2/GS/Renderers/SW/GSRendererSW.cpp
++++ b/pcsx2/GS/Renderers/SW/GSRendererSW.cpp
+@@ -19,6 +19,7 @@
+ #include <string.h> /* memcpy/memset */
+ 
+ #include "GSRendererSW.h"
++#include <features/features_cpu.h>
+ #include "../Common/GSKeyHash.h"
+ #include "../../GSBackend.h"
+ 
+@@ -253,12 +254,50 @@ void GSRendererSW::Destroy()
+ 	m_hr_vm = nullptr;
+ }
+ 
++/* Game Center: automatic frame skip.
++ *
++ * When the frames take longer than the console's (the rasterizer threads are
++ * what a phone runs out of first), the draws of the next frame are dropped
++ * and its vsync shows the previous picture again: the game keeps its speed
++ * and its sound, at a lower picture rate. At most two frames in three are
++ * dropped, and none while the frames keep up.
++ *
++ * "Longer" is measured inside retro_run, from its start to this vsync, so
++ * a frontend that sleeps between retro_runs to pace itself is not mistaken
++ * for a slow frame. The debt carries over: one slow frame among fast ones
++ * is not dropped for.
++ *
++ * What it costs: a dropped frame's render-to-texture draws are dropped
++ * with it, so an effect that feeds on the previous frame sees an older one. */
++extern "C" u32 GetVerticalFrequencyMilliHz(void);
++
+ void GSRendererSW::VSync(u32 field, bool registers_written, bool idle_frame)
+ {
+ 	Sync(0); // IncAge might delete a cached texture in use
+ 
++	if (m_fs_skip)
++		gs_present_dup_frame = true;
+ 	VSyncBase(field, registers_written, idle_frame);
+ 
++	if (gs_sw_frameskip_auto)
++	{
++		const u32 mhz = GetVerticalFrequencyMilliHz();
++		const long long target = mhz ? 1000000000LL / mhz : 16683;
++		const long long work = static_cast<long long>(cpu_features_get_time_usec()) - gs_frame_begin_usec;
++		m_fs_debt += work - target;
++		if (m_fs_debt < 0)
++			m_fs_debt = 0;
++		else if (m_fs_debt > 3 * target)
++			m_fs_debt = 3 * target;
++		m_fs_run = m_fs_skip ? m_fs_run + 1 : 0;
++		m_fs_skip = m_fs_debt > target / 4 && m_fs_run < 2;
++	}
++	else
++	{
++		m_fs_skip = false;
++		m_fs_debt = 0;
++	}
++
+ 	m_tc->IncAge();
+ 
+ 	ClearDrawTransfers();
+@@ -511,6 +550,9 @@ void GSRendererSW::Draw()
+ {
+ 	const GSDrawingContext* context = m_context;
+ 
++	if (m_fs_skip)
++		return;
++
+ 	auto data = m_vertex_heap.make_shared<SharedData>().cast<GSRasterizerData>();
+ 	SharedData* sd = static_cast<SharedData*>(data.get());
+ 
+diff --git a/pcsx2/GS/Renderers/SW/GSRendererSW.h b/pcsx2/GS/Renderers/SW/GSRendererSW.h
+index 6d1bf41..9af6435 100644
+--- a/pcsx2/GS/Renderers/SW/GSRendererSW.h
++++ b/pcsx2/GS/Renderers/SW/GSRendererSW.h
+@@ -121,6 +121,11 @@ public: /* called through gs_state_ops (GSRendererSW.cpp); these were protected
+ 	void Reset(bool hardware_reset);
+ 	void MemRestored(const u32* changed);
+ 	void VSync(u32 field, bool registers_written, bool idle_frame);
++	// Game Center, automatic frame skip: this frame's draws are dropped / how many
++	// frames in a row were / how far behind real time the frames have run (usec)
++	bool m_fs_skip = false;
++	int m_fs_run = 0;
++	long long m_fs_debt = 0;
+ 	GSTexture* GetOutput(int i, float& scale, int& y_offset);
+ 	GSTexture* GetFeedbackOutput(float& scale);
+ 
