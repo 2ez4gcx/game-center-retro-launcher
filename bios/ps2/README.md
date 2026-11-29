@@ -27,6 +27,16 @@ diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
 
   Sau 240 giây LRPS2 đã sang trận trình diễn thứ hai, Play! mới ở trận đầu. Máy ảo chạy bằng CPU máy tính nên các con
   số này không nói điện thoại nhanh chậm ra sao, chỉ so hai core với nhau.
+- Galaxy Tab S9 (SM-X710, Snapdragon 8 Gen 2, Adreno 740, Android 16), trong app với thiết lập mặc định (29/11/2026):
+  **100% tốc độ, 60 khung hình/giây** suốt 240 giây tự chạy từ lúc mở (logo, phim, tiêu đề, trận đấu 3D trình diễn) và
+  trong một trận VS tự bấm vào chơi; nút cảm ứng điều khiển được; thoát-lưu rồi chơi tiếp đúng giữa trận; không sập.
+  Luồng EE dùng khoảng 50–60% một nhân. Chưa nghe kiểm tiếng (máy tắt tiếng) và chưa thử thẻ nhớ trên máy này.
+  Bộ dựng hình OpenGL của core (`pcsx2_renderer=OpenGL`) trên máy này chạy 100% nhưng **màn hình đen**, nên app giữ
+  dựng hình phần mềm.
+
+  So với Play! trên chính Tab S9, cùng bài 240 giây: Play! đạt 60–72% ở phim mở đầu (18–21 khung hình hiển thị mỗi
+  giây), 135% ở màn hình tiêu đề (không giữ nhịp), rồi **sập** (SIGSEGV trong mã dịch của nó, `EmptyBlockHandler`) ngay
+  khi chuyển sang trận đấu trình diễn, 2 lần trên 2 lần thử.
 - Galaxy Note 9 (arm64, Mali-G72, core tự dựng có bản vá trong `android/lrps2`): game chạy qua phim mở đầu, logo, màn hình
   tiêu đề và **vào được trận đấu 3D** ở chế độ trình diễn. Tốc độ đo bằng trình chạy thử không giao diện với đúng thiết
   lập app dùng (dựng hình phần mềm, tắt MTVU, luồng ghim vào 4 nhân mạnh, tự bỏ khung hình khi chậm); 60 khung hình/giây

@@ -192,14 +192,14 @@ EXPORT void retro_set_video_refresh(video_refresh_t cb)
  * mạnh nhất của máy (big.LITTLE) và nâng độ ưu tiên, để bộ lập lịch không đẩy nó sang nhân tiết kiệm điện hay chen
  * luồng khác vào. Tắt bằng biến môi trường GAMECENTER_PIN_VM=0.
  */
-/* Các nhân mạnh nhất của máy (tần số tối đa cao nhất). Trả về số nhân, 0 nếu máy không chia nhân lớn / nhỏ hoặc đã tắt
+/* Các nhân mạnh của máy (mọi nhân có tần số tối đa cao hơn cụm chậm nhất). Trả về số nhân, 0 nếu máy không chia nhân lớn / nhỏ hoặc đã tắt
  * việc ghim bằng biến môi trường GAMECENTER_PIN_VM=0. */
 static int big_cores(cpu_set_t *big)
 {
     const char *toggle = getenv("GAMECENTER_PIN_VM");
     if (toggle != NULL && toggle[0] == '0') return 0;
 
-    long best = 0, freq[64] = {0};
+    long best = 0, worst = 0, freq[64] = {0};
     int cpus = 0;
     for (; cpus < 64; cpus++) {
         char path[96];
@@ -209,10 +209,13 @@ static int big_cores(cpu_set_t *big)
         if (fscanf(f, "%ld", &freq[cpus]) != 1) freq[cpus] = 0;
         fclose(f);
         if (freq[cpus] > best) best = freq[cpus];
+        if (freq[cpus] > 0 && (worst == 0 || freq[cpus] < worst)) worst = freq[cpus];
     }
+    /* Mọi nhân trừ cụm chậm nhất: chip ba cụm (ví dụ Snapdragon 8 Gen 2: 3 nhỏ + 4 vừa + 1 lớn) chỉ có một nhân nhanh
+     * nhất, ghim cả năm luồng của core vào một nhân đó thì hỏng */
     CPU_ZERO(big);
     int count = 0;
-    for (int i = 0; i < cpus; i++) if (freq[i] == best) { CPU_SET(i, big); count++; }
+    for (int i = 0; i < cpus; i++) if (freq[i] > worst) { CPU_SET(i, big); count++; }
     return (count == 0 || count == cpus) ? 0 : count;
 }
 
