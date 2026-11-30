@@ -8,7 +8,7 @@
     <AssemblyName>GameCenter</AssemblyName>
     <RootNamespace>GameCenter.Desktop</RootNamespace>
     <Product>Game Center</Product>
-    <Version>0.4.2</Version>
+    <Version>0.5.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Biểu tượng của file GameCenter.exe; vẽ bằng tools/make-icons.py -->
     <ApplicationIcon>..\..\assets\gamecenter.ico</ApplicationIcon>

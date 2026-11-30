@@ -185,7 +185,7 @@ Save thẻ nhớ PS1 dùng lại được: xem phần **Dùng save thẻ nhớ P
 
 ### Hai người ở hai nơi có chơi chung được không?
 
-Được (bản mới hơn 0.4.2). Chọn game → **⋯ → Chơi cùng bạn qua mạng**. Người tạo phòng gửi mã phòng và mật khẩu cho bạn; người kia chọn cùng game, nhập mã phòng rồi gõ mật khẩu khi được hỏi. Không cần mở cổng modem. Có cho NES, SNES, Master System, Mega Drive, PS1 và game thùng trên máy tính; game PSP thì cả hai cùng chọn mục này rồi vào chế độ Ad Hoc trong game (máy tính và Android chơi chung được). Chi tiết: [docs/choi-qua-mang.md](docs/choi-qua-mang.md).
+Được, từ bản 0.5.0. Chọn game → **⋯ → Chơi cùng bạn qua mạng**. Người tạo phòng gửi mã phòng và mật khẩu cho bạn; người kia chọn cùng game, nhập mã phòng rồi gõ mật khẩu khi được hỏi. Không cần mở cổng modem. Có cho NES, SNES, Master System, Mega Drive, PS1 và game thùng trên máy tính; game PSP thì cả hai cùng chọn mục này rồi vào chế độ Ad Hoc trong game (máy tính và Android chơi chung được). Chi tiết: [docs/choi-qua-mang.md](docs/choi-qua-mang.md).
 
 ### Máy tính yếu có chơi được không?
 
