@@ -400,7 +400,10 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter && Selected is { } item) { _ = PlayAsync(item); e.Handled = true; }
     }
 
-    private async Task PlayAsync(GameItem item)
+    /// <summary>Lần chạy chơi qua mạng: tạo phòng (mã + mật khẩu), vào phòng tìm được, hoặc PSP ad-hoc.</summary>
+    private sealed record NetLaunch(string? HostCode = null, string? HostPassword = null, LobbyRoom? Join = null, bool PspAdhoc = false);
+
+    private async Task PlayAsync(GameItem item, NetLaunch? net = null)
     {
         if (_gameRunning) return;
         // Game đĩa còn nằm trong file .zip: giải nén giúp, thay vì hỏi "game này của máy nào" (chọn máy cũng không chạy được)
@@ -442,7 +445,7 @@ public partial class MainWindow : Window
 
         // RetroArch ghi lại toàn bộ cấu hình khi thoát (kể cả giá trị từ --appendconfig của lần trước),
         // nên ghi lại cấu hình chuẩn trước mỗi lần chạy.
-        try { RetroArchConfig.Write(App.Paths, App.Settings); }
+        try { RetroArchConfig.Write(App.Paths, App.Settings, OsPlatform.IsVulkanAvailable(App.Paths.Os), pspAdhoc: net?.PspAdhoc == true); }
         catch (Exception ex) { Log.Error("Không ghi được retroarch.cfg", ex); }
 
         // Bảo vệ save (docs/bao-toan-save.md): game trùng tên file với game khác lưu ở thư mục riêng,
@@ -468,7 +471,8 @@ public partial class MainWindow : Window
         }
 
         // Save state của giả lập: hỏi chơi tiếp hay chơi từ đầu (save trong game luôn được giữ)
-        bool useStates = App.Settings.AskSaveStateOnExit && retroArch;
+        // Chơi qua mạng: không nạp / hỏi lưu chỗ đang chơi (nạp state giữa chừng làm hai máy lệch nhau, PSP rớt mạng)
+        bool useStates = App.Settings.AskSaveStateOnExit && retroArch && net == null;
         var states = new SaveStateService(saves?.StatesDir ?? App.Paths.StatesDir);
         if (useStates && states.FindAutoState(launchFile) != null)
         {
@@ -476,6 +480,16 @@ public partial class MainWindow : Window
                 yes: Loc.T("play.resume_yes"), no: Loc.T("play.resume_no"));
             // Chỉ lần chạy này mới nạp save state
             if (resume) appendConfigs.Add(WriteAppendConfig("resume.cfg", "savestate_auto_load = \"true\"\n"));
+        }
+        if (net?.HostCode is { } code)
+        {
+            appendConfigs.Add(WriteAppendConfig("netplay.cfg", Netplay.HostConfig(net.HostPassword!)));
+            Netplay.AddHostArgs(plan.StartInfo!, code);
+        }
+        else if (net?.Join is { } room)
+        {
+            appendConfigs.Add(WriteAppendConfig("netplay.cfg", Netplay.JoinConfig()));
+            Netplay.AddJoinArgs(plan.StartInfo!, room);
         }
         EmulatorLauncher.AddAppendConfigs(plan.StartInfo!, appendConfigs);
 
@@ -581,6 +595,9 @@ public partial class MainWindow : Window
             (Loc.T("more.restore_save"), () => RestoreSave(item)),
             (Loc.T("more.import_save"), () => ImportSave(item)),
         };
+        // PS1 bằng DuckStation tự cài thì không qua RetroArch, không có netplay
+        if (Netplay.HasOnlinePlay(item.Record.Platform) && !(item.Record.Platform == "PS1" && App.Settings.UseUserDuckStation))
+            options.Insert(0, (Loc.T("more.online"), () => PlayOnline(item)));
         if (App.Catalog.IsDiscPlatform(item.Record.Platform))
         {
             options.Add((Loc.T("more.merge_discs"), () => MergeDiscs(item)));
@@ -589,6 +606,57 @@ public partial class MainWindow : Window
         }
         int i = await Dialogs.Choose(this, item.Name, null, options.Select(o => o.Label).ToList());
         if (i >= 0) await options[i].Run();
+    }
+
+    // ------------------------------------------------------------------ Chơi cùng bạn qua mạng (docs/choi-qua-mang.md)
+
+    private async Task PlayOnline(GameItem item)
+    {
+        string title = Loc.T("net.title");
+        if (Netplay.IsAdhoc(item.Record.Platform))
+        {
+            if (await Dialogs.Confirm(this, title, Loc.T("net.psp_text", item.Name), yes: Loc.T("net.psp_start"), no: Loc.T("dialog.cancel")))
+                await PlayAsync(item, new NetLaunch(PspAdhoc: true));
+            return;
+        }
+
+        int choice = await Dialogs.Choose(this, title, Loc.T("net.choose_text", item.Name), new[] { Loc.T("net.host"), Loc.T("net.join") });
+        if (choice == 0)
+        {
+            string code = Netplay.NewCode(), password = Netplay.NewCode();
+            try
+            {
+                if (Clipboard is { } clip) await clip.SetTextAsync(Loc.T("net.share", item.Name, code, password));
+            }
+            catch (Exception ex) { Log.Warn($"Không chép được mã phòng vào bộ nhớ tạm: {ex.Message}"); }
+            if (await Dialogs.Confirm(this, title, Loc.T("net.host_text", item.Name, code, password), yes: Loc.T("net.host_start"), no: Loc.T("dialog.cancel")))
+                await PlayAsync(item, new NetLaunch(HostCode: code, HostPassword: password));
+        }
+        else if (choice == 1)
+        {
+            var text = await Dialogs.AskText(this, title, Loc.T("net.join_text"), "", okLabel: Loc.T("net.join_ok"));
+            if (text == null) return;
+            if (Netplay.NormalizeCode(text) is not { } code) { await Dialogs.Info(this, title, Loc.T("net.bad_code", Netplay.CodeLength)); return; }
+
+            StatusText.Text = Loc.T("net.searching", code);
+            LobbyRoom? room;
+            try { room = await Netplay.FindRoomAsync(code); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                Log.Warn($"Không tải được danh sách phòng: {ex.Message}");
+                await Dialogs.Info(this, title, Loc.T("net.lobby_error"));
+                return;
+            }
+            finally { ApplyFilter(item.Record.Id); }
+            if (room == null) { await Dialogs.Info(this, title, Loc.T("net.not_found", code)); return; }
+            Log.Info($"Vào phòng {room.Username}: {room.GameName} ({room.CoreName}), {room.PlayerCount} người, qua {room.Host}:{room.Port}");
+            if (!Netplay.SameGame(room, item.Record.LaunchFile)
+                && !await Dialogs.Confirm(this, title, Loc.T("net.other_game", room.GameName, item.Name), yes: Loc.T("play.anyway"), no: Loc.T("dialog.cancel")))
+                return;
+            if (await Dialogs.Confirm(this, title, Loc.T(room.HasPassword ? "net.join_found" : "net.join_found_open", item.Name),
+                    yes: Loc.T("net.join_start"), no: Loc.T("dialog.cancel")))
+                await PlayAsync(item, new NetLaunch(Join: room));
+        }
     }
 
     /// <summary>

@@ -23,6 +23,7 @@ Install → Next → Finish → Copy games → Play
 - **Multi-disc games:** Final Fantasy VII, Metal Gear Solid, The Legend of Dragoon... are merged into one entry, discs can be swapped while playing, and all discs share one memory card.
 - **Saves are never lost:** each game's saves are backed up every time you play (the last 10 are kept) and can be restored from inside the app; renaming a game file keeps its saves.
 - **Hard to press the wrong button:** exiting a game takes two presses, and Game Center asks in plain words whether to save your place.
+- **Play with a friend online:** one person creates a room, the other enters the room code and joins (NES, SNES, Mega Drive, PS1, arcade); PSP games can play their Ad Hoc mode over the internet, on desktop and Android. See [docs/choi-qua-mang.md](docs/choi-qua-mang.md) (Vietnamese).
 - **Easy to find games:** accent-insensitive search, favorites, recently played.
 
 ## Download
@@ -179,6 +180,10 @@ They show up under **Not recognized** with instructions: extract them, then copy
 ### Can I bring my saves from ePSXe, DuckStation or RetroArch?
 
 PS1 memory card saves can be reused: see **Using an existing PS1 memory card save** under [Usage](#usage).
+
+### Can two people in different places play together?
+
+Yes (versions after 0.4.2). Choose a game → **⋯ → Play with a friend online**. The room creator sends the room code and password to their friend; the friend picks the same game, enters the room code and types the password when asked. No router port forwarding needed. Available for NES, SNES, Master System, Mega Drive, PS1 and arcade games on desktop; for PSP games both people choose this option and then enter the game's Ad Hoc mode (desktop and Android can play together). Details: [docs/choi-qua-mang.md](docs/choi-qua-mang.md) (Vietnamese).
 
 ### Will it run on an old or slow computer?
 

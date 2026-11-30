@@ -6,6 +6,8 @@
 	<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+	<!-- Mạng: PSP chơi chung qua internet (core PPSSPP nối tới máy chủ ad-hoc). Quyền thường, máy không hỏi người dùng. -->
+	<uses-permission android:name="android.permission.INTERNET" />
 	<!-- appCategory="game": máy xếp Game Center vào nhóm game (Game Mode, Game Booster của Samsung...) -->
 	<application android:label="Game Center" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:extractNativeLibs="true" android:allowBackup="true" android:isGame="true"
 	             android:appCategory="game" android:requestLegacyExternalStorage="true">

@@ -467,9 +467,15 @@ public sealed class MainView : UserControl
 
     // ------------------------------------------------------------------ Chơi
 
-    private async void PlaySelected()
+    private void PlaySelected()
     {
-        if (_playing || _overlay.IsVisible || _games.SelectedItem is not GameRecord game) return;
+        if (_games.SelectedItem is GameRecord game) _ = PlayAsync(game, pspAdhoc: false);
+    }
+
+    /// <param name="pspAdhoc">PSP chơi chung qua mạng (ad-hoc qua máy chủ PPSSPP, <see cref="Netplay.AdhocCoreOptions"/>).</param>
+    private async Task PlayAsync(GameRecord game, bool pspAdhoc)
+    {
+        if (_playing || _overlay.IsVisible) return;
         if (MainActivity.Instance is not { } activity) return;
         if (!IsPlayable(game))
         {
@@ -488,7 +494,7 @@ public sealed class MainView : UserControl
             if (IsExperimental(game) && game.PlayCount == 0
                 && !await Confirm(Loc.T("android.ps2_title"), Loc.T("android.ps2_text"), Loc.T("android.ps2_try"), Loc.T("dialog.cancel"), true))
                 return;
-            await new GamePlayer { Confirm = Confirm, Info = Info }.PlayAsync(activity, game);
+            await new GamePlayer { Confirm = Confirm, Info = Info }.PlayAsync(activity, game, pspAdhoc);
         }
         catch (Exception ex)
         {
@@ -516,6 +522,9 @@ public sealed class MainView : UserControl
             (Loc.T("more.restore_save"), () => RestoreSave(game)),
             (Loc.T("more.import_save"), () => ImportSave(game)),
         };
+        // Bản Android chạy core trong app (không có RetroArch) nên chưa có netplay; PSP chơi chung qua mạng thì được
+        if (Netplay.IsAdhoc(game.Platform) && IsPlayable(game))
+            options.Insert(0, (Loc.T("more.online"), () => PlayOnline(game)));
         if (App.Catalog.IsDiscPlatform(game.Platform))
         {
             options.Add((Loc.T("more.merge_discs"), () => MergeDiscs(game)));
@@ -524,6 +533,12 @@ public sealed class MainView : UserControl
         }
         int i = await Choose(game.Name, null, options.Select(o => o.Label).ToList());
         if (i >= 0) await options[i].Run();
+    }
+
+    private async Task PlayOnline(GameRecord game)
+    {
+        if (await Confirm(Loc.T("net.title"), Loc.T("net.psp_text", game.Name), Loc.T("net.psp_start"), Loc.T("dialog.cancel"), true))
+            await PlayAsync(game, pspAdhoc: true);
     }
 
     /// <summary>

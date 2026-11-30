@@ -174,10 +174,15 @@ public static class RetroArchConfig
         Write(paths, settings, OsPlatform.IsVulkanAvailable(paths.Os));
 
     /// <summary>Ghi cấu hình với kết quả kiểm tra Vulkan cho trước (kiểm thử giả máy không có driver Vulkan).</summary>
-    public static void Write(AppPaths paths, AppSettings settings, bool vulkan)
+    public static void Write(AppPaths paths, AppSettings settings, bool vulkan) => Write(paths, settings, vulkan, pspAdhoc: false);
+
+    /// <param name="pspAdhoc">Lần chạy này là PSP chơi chung qua mạng (<see cref="Netplay.AdhocCoreOptions"/>). Lần ghi
+    /// sau (mọi lần chạy game khác) tự tắt lại.</param>
+    public static void Write(AppPaths paths, AppSettings settings, bool vulkan, bool pspAdhoc)
     {
         MergeWrite(paths.RetroArchCfg, ManagedKeys(paths, settings, vulkan), paths.RetroArchBaseCfg);
         var options = ManagedCoreOptions(settings, vulkan);
+        foreach (var (k, v) in Netplay.AdhocCoreOptions(pspAdhoc)) options[k] = v;
         // PS2: chọn hẳn file BIOS (BIOS người dùng nếu có, không thì BIOS của dự án). BIOS của dự án không có màn hình
         // khởi động nên phải vào game thẳng.
         if (Ps2Bios.Choose(paths.BiosDir) is { } ps2Bios)
