@@ -144,14 +144,14 @@ public static class Dialogs
         return result == true;
     }
 
-    public static async Task<string?> AskText(Window owner, string title, string message, string initial)
+    public static async Task<string?> AskText(Window owner, string title, string message, string initial, string? okLabel = null)
     {
         var w = CreateWindow(title);
         var root = Shell(w, title, message, out var buttons);
         var box = new TextBox { Text = initial };
         root.Children.Add(box);
         bool ok = false;
-        buttons.Children.Add(Button(Loc.T("dialog.save"), (_, _) => { ok = true; w.Close(); }, primary: true));
+        buttons.Children.Add(Button(okLabel ?? Loc.T("dialog.save"), (_, _) => { ok = true; w.Close(); }, primary: true));
         buttons.Children.Add(Button(Loc.T("dialog.cancel"), (_, _) => w.Close()));
         root.Children.Add(buttons);
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ok = true; w.Close(); } };

@@ -23,6 +23,7 @@ Cài đặt → Next → Finish → Chép game → Chơi
 - **Game nhiều đĩa:** Final Fantasy VII, Metal Gear Solid, The Legend of Dragoon... tự ghép thành một game, đổi đĩa ngay khi đang chơi, mọi đĩa dùng chung một thẻ nhớ.
 - **Không mất save:** tự sao lưu save mỗi lần chơi (giữ 10 bản gần nhất) và khôi phục bản cũ ngay trong app; đổi tên file game thì save cũ vẫn đi theo.
 - **Khó bấm nhầm:** phải bấm thoát 2 lần mới ra khỏi game; lúc thoát, app hỏi có lưu chỗ đang chơi không bằng câu dễ hiểu.
+- **Chơi cùng bạn qua mạng:** một người tạo phòng, người kia nhập mã phòng là vào chơi chung (NES, SNES, Mega Drive, PS1, game thùng); game PSP chơi chung chế độ Ad Hoc qua internet, cả máy tính lẫn Android. Xem [docs/choi-qua-mang.md](docs/choi-qua-mang.md).
 - **Dễ tìm game:** tìm kiếm không cần gõ dấu, danh sách yêu thích, chơi gần đây.
 
 ## Tải về
@@ -181,6 +182,10 @@ Game hiện ở mục **Chưa nhận ra** kèm hướng dẫn: giải nén ra r�
 ### Đang chơi dở trên ePSXe, DuckStation hay RetroArch, có mang save sang được không?
 
 Save thẻ nhớ PS1 dùng lại được: xem phần **Dùng save thẻ nhớ PS1 có sẵn** trong mục [Sử dụng](#sử-dụng).
+
+### Hai người ở hai nơi có chơi chung được không?
+
+Được (bản mới hơn 0.4.2). Chọn game → **⋯ → Chơi cùng bạn qua mạng**. Người tạo phòng gửi mã phòng và mật khẩu cho bạn; người kia chọn cùng game, nhập mã phòng rồi gõ mật khẩu khi được hỏi. Không cần mở cổng modem. Có cho NES, SNES, Master System, Mega Drive, PS1 và game thùng trên máy tính; game PSP thì cả hai cùng chọn mục này rồi vào chế độ Ad Hoc trong game (máy tính và Android chơi chung được). Chi tiết: [docs/choi-qua-mang.md](docs/choi-qua-mang.md).
 
 ### Máy tính yếu có chơi được không?
 

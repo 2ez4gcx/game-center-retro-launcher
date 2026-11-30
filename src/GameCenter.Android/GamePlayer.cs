@@ -23,7 +23,8 @@ public sealed class GamePlayer
     public required Func<string, string, string, string, bool, Task<bool>> Confirm { get; init; }
     public required Func<string, string, Task> Info { get; init; }
 
-    public async Task PlayAsync(MainActivity activity, GameRecord game)
+    /// <param name="pspAdhoc">PSP chơi chung qua mạng: bật mạng của core PPSSPP, không dùng chỗ đang chơi.</param>
+    public async Task PlayAsync(MainActivity activity, GameRecord game, bool pspAdhoc = false)
     {
         var paths = App.Paths;
         var launcher = new EmulatorLauncher(paths, App.Catalog, App.Settings);
@@ -47,7 +48,8 @@ public sealed class GamePlayer
         // Play! (PS2) tự ghi thẻ nhớ vào thư mục Saves, không có .srm; và nó chụp "chỗ đang chơi" trong lúc luồng giả lập
         // vẫn chạy nên nạp lại có thể treo game. Với core này chỉ dùng save trong game (thẻ nhớ).
         bool ownSaves = IsPlay(plan.CorePath!);
-        bool useStates = App.Settings.AskSaveStateOnExit && !ownSaves;
+        // Chơi qua mạng: nạp state giữa chừng làm rớt kết nối ad-hoc
+        bool useStates = App.Settings.AskSaveStateOnExit && !ownSaves && !pspAdhoc;
         var states = new SaveStateService(saves.StatesDir);
         var stateFile = states.FindAutoState(game.LaunchFile)
                         ?? Path.Combine(saves.StatesDir, saves.ContentName + SaveStateService.AutoSuffix);
@@ -74,6 +76,9 @@ public sealed class GamePlayer
         intent.PutExtra("saveStateOnExit", useStates);
         bool powerSaving = PowerSaving;
         var options = CoreOptions(plan.CorePath!, paths, powerSaving);
+        if (IsPpsspp(plan.CorePath!))
+            options = options.Where(o => !o.StartsWith("ppsspp_enable_wlan=", StringComparison.Ordinal))
+                .Concat(Netplay.AdhocCoreOptions(pspAdhoc).Select(kv => $"{kv.Key}={kv.Value}")).ToList();
         // Chỉ báo khi tiết kiệm pin thật sự làm khác đi (máy mạnh, core có tăng độ phân giải)
         if (powerSaving && HasEnhancements(Path.GetFileName(plan.CorePath!)) && IsStrongDevice)
             intent.PutExtra("textPowerSave", Loc.T("android.power_save"));
@@ -155,6 +160,9 @@ public sealed class GamePlayer
 
     private static bool IsPlay(string corePath) =>
         Path.GetFileName(corePath).Contains("play_libretro", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPpsspp(string corePath) =>
+        Path.GetFileName(corePath).Contains("ppsspp", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Tùy chọn core do Game Center đặt sẵn cho từng hệ máy (tốc độ, hình ảnh), dạng "khóa=giá trị"; riêng "shader=..."
