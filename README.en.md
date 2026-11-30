@@ -183,7 +183,7 @@ PS1 memory card saves can be reused: see **Using an existing PS1 memory card sav
 
 ### Can two people in different places play together?
 
-Yes (versions after 0.4.2). Choose a game → **⋯ → Play with a friend online**. The room creator sends the room code and password to their friend; the friend picks the same game, enters the room code and types the password when asked. No router port forwarding needed. Available for NES, SNES, Master System, Mega Drive, PS1 and arcade games on desktop; for PSP games both people choose this option and then enter the game's Ad Hoc mode (desktop and Android can play together). Details: [docs/choi-qua-mang.md](docs/choi-qua-mang.md) (Vietnamese).
+Yes, from version 0.5.0. Choose a game → **⋯ → Play with a friend online**. The room creator sends the room code and password to their friend; the friend picks the same game, enters the room code and types the password when asked. No router port forwarding needed. Available for NES, SNES, Master System, Mega Drive, PS1 and arcade games on desktop; for PSP games both people choose this option and then enter the game's Ad Hoc mode (desktop and Android can play together). Details: [docs/choi-qua-mang.md](docs/choi-qua-mang.md) (Vietnamese).
 
 ### Will it run on an old or slow computer?
 

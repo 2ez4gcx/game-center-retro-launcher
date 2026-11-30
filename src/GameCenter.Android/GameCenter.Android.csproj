@@ -18,8 +18,8 @@
     <AssemblyName>GameCenter.Droid</AssemblyName>
     <ApplicationId>com.khuongdoan.gamecenter</ApplicationId>
     <ApplicationTitle>Game Center</ApplicationTitle>
-    <ApplicationVersion>4</ApplicationVersion>
-    <ApplicationDisplayVersion>0.4.2</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>0.5.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- arm64: điện thoại, TV box. x64: máy ảo Android trên máy tính -->
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
