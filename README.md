@@ -245,13 +245,13 @@ Thiết kế chi tiết: [GAME_CENTER_IMPLEMENTATION.md](GAME_CENTER_IMPLEMENTAT
 
 ## Bản Android (thử nghiệm)
 
-Bản Android đang thử nghiệm, tải ở mục [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) (từ bản 0.4.1). Khác bản máy tính, bản Android không dùng RetroArch: core giả lập nằm sẵn trong APK và chạy ngay trong app bằng [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), nên vẫn là "cài là chơi".
+Bản Android đang thử nghiệm, bản mới nhất là [0.5.0](https://github.com/2ez4gcx/game-center-retro-launcher/releases/tag/v0.5.0). Khác bản máy tính, bản Android không dùng RetroArch: core giả lập nằm sẵn trong APK và chạy ngay trong app bằng [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), nên vẫn là "cài là chơi".
 
 ### Cài trên Android
 
 Cần Android 7.0 trở lên và máy 64-bit (hầu hết điện thoại vài năm gần đây).
 
-1. Mở trang [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) bằng **Chrome**, bấm vào file `GameCenter-Android-x.y.z.apk` (hơn 100 MB, nên dùng Wi-Fi). Nếu nhận link qua Zalo hay Messenger, hãy chép link rồi dán vào Chrome.
+1. Mở trang [bản 0.5.0](https://github.com/2ez4gcx/game-center-retro-launcher/releases/tag/v0.5.0) bằng **Chrome**, bấm vào file `GameCenter-Android-x.y.z.apk` (hơn 100 MB, nên dùng Wi-Fi). Nếu nhận link qua Zalo hay Messenger, hãy chép link rồi dán vào Chrome.
 2. Đợi tải xong hẳn, mở ứng dụng quản lý file của máy → **Tải xuống**, bấm vào file APK.
 3. Android hỏi về ứng dụng không rõ nguồn gốc: bật cho phép rồi quay lại, bấm **Cài đặt**.
 
