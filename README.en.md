@@ -243,13 +243,13 @@ Detailed design (Vietnamese): [GAME_CENTER_IMPLEMENTATION.md](GAME_CENTER_IMPLEM
 
 ## Android version (experimental)
 
-The Android version is experimental and can be downloaded from [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) (since version 0.4.1). Unlike the desktop version it does not use RetroArch: the emulator cores are inside the APK and run in the app itself through [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), so it is still "install and play".
+The Android version is experimental and its latest version is [0.5.0](https://github.com/2ez4gcx/game-center-retro-launcher/releases/tag/v0.5.0). Unlike the desktop version it does not use RetroArch: the emulator cores are inside the APK and run in the app itself through [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), so it is still "install and play".
 
 ### Installing on Android
 
 You need Android 7.0 or later on a 64-bit device (most phones from the last few years).
 
-1. Open the [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) page in **Chrome** and tap `GameCenter-Android-x.y.z.apk` (over 100 MB, so Wi-Fi is best). If you got the link in a chat app, copy it and paste it into Chrome.
+1. Open the [0.5.0 release](https://github.com/2ez4gcx/game-center-retro-launcher/releases/tag/v0.5.0) page in **Chrome** and tap `GameCenter-Android-x.y.z.apk` (over 100 MB, so Wi-Fi is best). If you got the link in a chat app, copy it and paste it into Chrome.
 2. Wait until the download is complete, open the phone's file manager → **Downloads**, and tap the APK.
 3. When Android asks about apps from unknown sources, allow it, go back and tap **Install**.
 
