@@ -126,7 +126,7 @@ Trạng thái bản 0.3.0. ✅ đã kiểm tra tự động (ghi rõ bằng gì)
 | Gỡ cài đặt rồi cài lại → Saves, States, BIOS, Backups, Games còn nguyên | ✅ job `installer-test` trên máy Windows sạch |
 | Bộ cài tiếng Anh / tiếng Việt; Game Center mở đúng ngôn ngữ đã chọn khi cài | ✅ job `installer-test` |
 | Đường dẫn cài và dữ liệu có dấu tiếng Việt, dấu cách | ✅ `installer-test` (`Game Center thử`), kiểm thử đầu-cuối (`Dữ liệu game`), FBNeo |
-| Android: APK trên trang Releases cài mới, cài đè bản trước và mở được trên Android 9, 13, 15 | Chạy tay Actions → **Android install test** sau khi tải APK lên bản phát hành; 0.5.0 (đè lên 0.4.2) ✅. Máy ảo x86_64, chưa kiểm save sau khi cài đè |
+| Android: APK trên trang Releases cài mới, cài đè bản trước (save còn nguyên) và mở được trên Android 9, 13, 15 | ✅ 0.5.0, cài đè lên 0.4.2, máy ảo x86_64, save là file đặt sẵn. Mỗi bản mới: chạy tay Actions → **Android install test** sau khi tải APK lên bản phát hành · ⏳ save tạo trong game, máy arm64 thật |
 | Máy không có card đồ họa / driver Vulkan (máy ảo, Remote Desktop) | ✅ `installer-test` chạy kiểm thử đầu-cuối trên máy ảo không có card đồ họa; giả không có driver Vulkan (4.2) |
 | PS2 (BIOS thật): save thẻ nhớ ở game A, game B thấy thẻ nhớ; game nhiều đĩa đổi đĩa được | ⏳ chưa có BIOS PS2 |
 | Game thùng với ROM thật (Neo Geo có `neogeo.zip`, CPS1/CPS2, PGM): chơi được, bỏ xu, lưu chỗ đang chơi | ✅ core FBNeo thật nhận zip, tìm BIOS / bộ gốc đúng chỗ (4.2) · ⏳ ROM thật |
