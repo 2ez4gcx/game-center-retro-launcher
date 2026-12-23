@@ -28,7 +28,7 @@ Cài đặt → Next → Finish → Chép game → Chơi
 
 ## Tải về
 
-Tải bản mới nhất ở mục [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Mọi bản đều đã kèm sẵn .NET 8, RetroArch và các core giả lập, không cần cài thêm gì. **Không kèm game và không kèm BIOS của hãng**; riêng PS2 có kèm BIOS do dự án tự viết (xem dưới).
+Tải bản mới nhất ở mục [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Bản máy tính đã kèm sẵn .NET 8, RetroArch và các core giả lập; bản Android kèm sẵn core trong APK. Không cần cài thêm gì. **Không kèm game và không kèm BIOS của hãng**; riêng PS2 có kèm BIOS do dự án tự viết (xem dưới).
 
 | Hệ điều hành | File | Cách cài |
 |---|---|---|
@@ -36,6 +36,7 @@ Tải bản mới nhất ở mục [Releases](https://github.com/2ez4gcx/game-ce
 | **macOS** chip Apple (M1–M4) | `GameCenter-x.y.z-macos-arm64.dmg` | Mở file, kéo **Game Center** vào **Applications** |
 | **macOS** chip Intel | `GameCenter-x.y.z-macos-x86_64.dmg` | Như trên |
 | **Linux** (64-bit) | `GameCenter-x.y.z-x86_64.AppImage` | Cho phép chạy (`chmod +x`) rồi nhấp đúp |
+| **Android** 7.0 trở lên, máy 64-bit (thử nghiệm) | `GameCenter-Android-x.y.z.apk` | Xem [Cài trên Android](#cài-trên-android) |
 
 **Windows:** không cần quyền admin, mặc định cài vào `C:\GameCenter` (có thể chọn ổ khác). Game, save, BIOS nằm ngay trong thư mục cài đặt. Gỡ cài đặt **không xóa** game và save.
 
@@ -244,7 +245,23 @@ Thiết kế chi tiết: [GAME_CENTER_IMPLEMENTATION.md](GAME_CENTER_IMPLEMENTAT
 
 ## Bản Android (thử nghiệm)
 
-Nhánh này có thêm bản Android đang thử nghiệm, **chưa phát hành**. Khác bản máy tính, bản Android không dùng RetroArch: core giả lập nằm sẵn trong APK và chạy ngay trong app bằng [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), nên vẫn là "cài là chơi".
+Bản Android đang thử nghiệm, tải ở mục [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) (từ bản 0.4.1). Khác bản máy tính, bản Android không dùng RetroArch: core giả lập nằm sẵn trong APK và chạy ngay trong app bằng [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), nên vẫn là "cài là chơi".
+
+### Cài trên Android
+
+Cần Android 7.0 trở lên và máy 64-bit (hầu hết điện thoại vài năm gần đây).
+
+1. Mở trang [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) bằng **Chrome**, bấm vào file `GameCenter-Android-x.y.z.apk` (hơn 100 MB, nên dùng Wi-Fi). Nếu nhận link qua Zalo hay Messenger, hãy chép link rồi dán vào Chrome.
+2. Đợi tải xong hẳn, mở ứng dụng quản lý file của máy → **Tải xuống**, bấm vào file APK.
+3. Android hỏi về ứng dụng không rõ nguồn gốc: bật cho phép rồi quay lại, bấm **Cài đặt**.
+
+Có bản mới thì cài đè lên bản cũ, không cần gỡ: game và save còn nguyên.
+
+**Máy báo "Chưa cài đặt được ứng dụng do gói có vẻ không hợp lệ":** thường là file APK trên máy bị hỏng hoặc chưa tải trọn. Xóa mọi file APK Game Center trong mục Tải xuống, tải lại bằng Chrome, rồi so kích thước file với trang Releases trước khi cài.
+
+> ⚠️ **Đừng gỡ app khi chưa chuyển save.** Gỡ app là Android xóa luôn thư mục game mặc định, gồm cả save. Trước khi gỡ, vào **Cài đặt** trong Game Center, bấm **Dùng thư mục GameCenter (dễ chép game hơn)** và đợi chuyển xong; thư mục đó không bị xóa theo app. APK tải từ tab Actions của GitHub ký bằng khóa khác bản Releases nên hai loại không cài đè lên nhau được: phải gỡ bản cũ trước.
+
+### Hệ máy và tính năng
 
 | Hệ máy | Core trên Android | Tình trạng |
 |---|---|---|
