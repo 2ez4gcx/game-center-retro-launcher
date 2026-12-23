@@ -36,14 +36,16 @@ public sealed class Gamepad
     }
     private bool _suspended;
 
-    // Đọc nút 25 lần/giây khi đang dùng launcher bằng tay cầm; không có tay cầm hoặc đang chơi game thì chậm lại
-    private static readonly TimeSpan ActiveInterval = TimeSpan.FromMilliseconds(40);
-    private static readonly TimeSpan IdleInterval = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan SuspendedInterval = TimeSpan.FromSeconds(1);
+    // Đọc nút 25 lần/giây khi đang dùng launcher bằng tay cầm; không có tay cầm hoặc đang chơi game thì chậm lại.
+    // Phải là const: Instance ở trên được tạo trước các biến static readonly nằm dưới nó, nên hàm khởi tạo sẽ đọc được
+    // chu kỳ 0 và bộ hẹn giờ chạy liên tục, ngốn gần một nhân CPU.
+    private const int ActiveMs = 40;
+    private const int IdleMs = 500;
+    private const int SuspendedMs = 1000;
 
     private void UpdateInterval()
     {
-        var interval = _suspended ? SuspendedInterval : _controllers.Count == 0 ? IdleInterval : ActiveInterval;
+        var interval = TimeSpan.FromMilliseconds(_suspended ? SuspendedMs : _controllers.Count == 0 ? IdleMs : ActiveMs);
         if (_timer.Interval != interval) _timer.Interval = interval;
     }
 
@@ -76,7 +78,7 @@ public sealed class Gamepad
             Log.Warn("Thiếu thư viện SDL2, tắt điều khiển launcher bằng tay cầm: " + ex.Message);
         }
 
-        _timer = new DispatcherTimer(IdleInterval, DispatcherPriority.Input, (_, _) => Poll());
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(IdleMs), DispatcherPriority.Input, (_, _) => Poll());
         if (_available) _timer.Start();
     }
 
