@@ -1,19 +1,21 @@
 # Thử cài APK đã phát hành lên máy ảo Android: đúng file người dùng tải từ trang Releases, không build lại.
-# Mỗi phiên bản Android: cài mới hoàn toàn, cài đè từ bản cũ (nếu có), rồi mở app xem có chạy không.
-# Máy ảo là x86_64 nên kiểm được chữ ký, manifest, tài nguyên và thư viện x86_64; thư viện arm64 không chạy ở đây.
+# Mỗi phiên bản Android:
+#   - APK hỏng (sai vài byte) và APK tải thiếu phải bị từ chối, để biết chắc bài thử bắt được lỗi;
+#   - cài bản trước, đặt một file save, cài đè bản mới: save phải còn nguyên;
+#   - cài mới hoàn toàn rồi mở app, app phải còn chạy sau 30 giây.
+# Máy ảo là x86_64: không chạy thử được thư viện arm64 của điện thoại thật.
+# Chạy tay sau khi tải APK lên bản phát hành: Actions → Android install test → Run workflow.
 name: Android install test
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Bản phát hành có APK cần thử
-        required: true
-        default: v0.5.0
+        description: Bản phát hành cần thử (để trống = bản mới nhất có APK)
+        required: false
       from:
-        description: Bản cũ để thử cài đè (ghi none để bỏ qua)
-        required: true
-        default: v0.4.2
+        description: Bản cũ để thử cài đè (để trống = bản có APK ngay trước đó, none = bỏ qua)
+        required: false
   push:
     paths:
       - .github/workflows/android-install-test.yml
@@ -29,20 +31,27 @@ jobs:
       fail-fast: false
       matrix:
         api: [28, 33, 35]
-    env:
-      TAG: ${{ inputs.tag || 'v0.5.0' }}
-      FROM: ${{ inputs.from || 'v0.4.2' }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Tải APK từ trang Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_TAG: ${{ inputs.tag }}
+          IN_FROM: ${{ inputs.from }}
         run: |
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -D new
-          ls -l new
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
+            --jq '.[] | select(.draft | not) | select(any(.assets[]; .name | endswith(".apk"))) | .tag_name')
+          echo "Các bản có APK:" $tags
+          TAG=${IN_TAG:-$(head -n 1 <<< "$tags")}
+          FROM=${IN_FROM:-$(awk -v t="$TAG" 'found { print; exit } $0 == t { found = 1 }' <<< "$tags")}
+          FROM=${FROM:-none}
+          echo "Thử $TAG, cài đè từ $FROM"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -O new.apk
+          sha256sum new.apk
           if [ "$FROM" != none ]; then
-            gh release download "$FROM" -R "$GITHUB_REPOSITORY" -p '*.apk' -D old
-            ls -l old
+            gh release download "$FROM" -R "$GITHUB_REPOSITORY" -p '*.apk' -O old.apk
+            sha256sum old.apk
           fi
-          sha256sum new/*.apk old/*.apk 2>/dev/null || true
+          { echo "TAG=$TAG"; echo "FROM=$FROM"; } >> "$GITHUB_ENV"
 
       - name: Viết kịch bản thử
         run: |
@@ -50,35 +59,46 @@ jobs:
           #!/bin/bash
           set -u
           PKG=com.khuongdoan.gamecenter
-          NEW=$(ls new/*.apk)
+          DATA=/sdcard/Android/data/$PKG/files
           fail=0
+          err() { echo "::error::API $API: $1"; fail=1; }
+          running() { adb shell pidof $PKG > /dev/null; }
+          launch() { adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 30; }
+          version() { adb shell dumpsys package $PKG | grep -E "versionCode|versionName|primaryCpuAbi" | head -n 3; }
+
           adb wait-for-device
           echo "Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk)), ABI: $(adb shell getprop ro.product.cpu.abilist)"
-          adb shell df -h /data | tail -1
+
+          echo "== APK hỏng phải bị từ chối"
+          size=$(stat -c %s new.apk)
+          cp new.apk broken.apk
+          head -c 64 /dev/zero | dd of=broken.apk bs=1 seek=$((size / 2)) conv=notrunc status=none
+          adb install broken.apk && err "cài được APK đã bị sửa"
+          head -c $((size / 2)) new.apk > partial.apk
+          adb install partial.apk && err "cài được APK tải thiếu"
+          rm -f broken.apk partial.apk
 
           if [ "$FROM" != none ]; then
-            OLD=$(ls old/*.apk)
-            echo "::group::Cài bản cũ $FROM rồi cài đè $TAG"
-            adb install "$OLD" || { echo "::error::API $API: cài $FROM lỗi"; fail=1; }
-            adb install -r "$NEW" || { echo "::error::API $API: cài đè $FROM -> $TAG lỗi"; fail=1; }
-            adb shell dumpsys package $PKG | grep -E "versionCode|versionName" | head -2
+            echo "== Cài đè $FROM -> $TAG"
+            adb install old.apk || err "cài $FROM lỗi"
+            launch
+            adb shell "mkdir -p $DATA/Saves && echo save-cu > $DATA/Saves/ci-thu.srm"
+            adb install -r new.apk || err "cài đè $FROM -> $TAG lỗi"
+            version
+            [ "$(adb shell cat $DATA/Saves/ci-thu.srm | tr -d '\r')" = save-cu ] && echo "Save còn nguyên sau khi cài đè" || err "mất save sau khi cài đè"
+            launch
+            running && echo "App đang chạy sau khi cài đè" || err "app không chạy sau khi cài đè"
             adb uninstall $PKG
-            echo "::endgroup::"
+            adb shell ls $DATA/Saves/ci-thu.srm > /dev/null 2>&1 && echo "Gỡ app: save còn" || echo "Gỡ app: save bị xóa theo (như README cảnh báo)"
           fi
 
-          echo "::group::Cài mới hoàn toàn $TAG"
-          adb install "$NEW" || { echo "::error::API $API: cài mới $TAG lỗi"; fail=1; }
-          adb shell dumpsys package $PKG | grep -E "versionCode|versionName|primaryCpuAbi" | head -3
-          echo "::endgroup::"
-
-          echo "::group::Mở app"
+          echo "== Cài mới hoàn toàn $TAG"
           adb logcat -c
-          adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
-          sleep 30
-          if adb shell pidof $PKG; then echo "App đang chạy"; else echo "::error::API $API: app không chạy sau 30 giây"; fail=1; fi
-          adb logcat -d -b crash | tail -50
-          adb logcat -d | grep -iE "gamecenter|mono|AndroidRuntime" | tail -80
-          echo "::endgroup::"
+          adb install new.apk || err "cài mới $TAG lỗi"
+          version
+          launch
+          running && echo "App đang chạy" || err "app không chạy sau 30 giây"
+          adb logcat -d -b crash | tail -n 50
           exit $fail
           EOF
           chmod +x install-test.sh

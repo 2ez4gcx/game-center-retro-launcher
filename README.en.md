@@ -28,7 +28,7 @@ Install → Next → Finish → Copy games → Play
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). Every build already includes .NET 8, RetroArch and the emulator cores; nothing else to install. **No games and no official BIOS files are included**; for PS2 a BIOS written by the project is bundled (see below).
+Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest). The desktop builds include .NET 8, RetroArch and the emulator cores; the Android build has its cores inside the APK. Nothing else to install. **No games and no official BIOS files are included**; for PS2 a BIOS written by the project is bundled (see below).
 
 | OS | File | How to install |
 |---|---|---|
@@ -36,6 +36,7 @@ Get the latest version from [Releases](https://github.com/2ez4gcx/game-center-re
 | **macOS** Apple chip (M1–M4) | `GameCenter-x.y.z-macos-arm64.dmg` | Open it and drag **Game Center** into **Applications** |
 | **macOS** Intel | `GameCenter-x.y.z-macos-x86_64.dmg` | Same as above |
 | **Linux** (64-bit) | `GameCenter-x.y.z-x86_64.AppImage` | Make it executable (`chmod +x`), then double-click |
+| **Android** 7.0 or later, 64-bit (experimental) | `GameCenter-Android-x.y.z.apk` | See [Installing on Android](#installing-on-android) |
 
 **Windows:** no admin rights needed, installs to `C:\GameCenter` by default (another drive can be chosen). Games, saves and BIOS live inside the install folder. Uninstalling **does not delete** games or saves.
 
@@ -242,7 +243,23 @@ Detailed design (Vietnamese): [GAME_CENTER_IMPLEMENTATION.md](GAME_CENTER_IMPLEM
 
 ## Android version (experimental)
 
-This branch adds an experimental Android version that has **not been released**. Unlike the desktop version it does not use RetroArch: the emulator cores are inside the APK and run in the app itself through [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), so it is still "install and play".
+The Android version is experimental and can be downloaded from [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) (since version 0.4.1). Unlike the desktop version it does not use RetroArch: the emulator cores are inside the APK and run in the app itself through [LibretroDroid](https://github.com/Swordfish90/LibretroDroid), so it is still "install and play".
+
+### Installing on Android
+
+You need Android 7.0 or later on a 64-bit device (most phones from the last few years).
+
+1. Open the [Releases](https://github.com/2ez4gcx/game-center-retro-launcher/releases/latest) page in **Chrome** and tap `GameCenter-Android-x.y.z.apk` (over 100 MB, so Wi-Fi is best). If you got the link in a chat app, copy it and paste it into Chrome.
+2. Wait until the download is complete, open the phone's file manager → **Downloads**, and tap the APK.
+3. When Android asks about apps from unknown sources, allow it, go back and tap **Install**.
+
+New versions install over the old one, no need to uninstall: games and saves are kept.
+
+**"App not installed as package appears to be invalid":** usually the APK on the phone is damaged or was not fully downloaded. Delete every Game Center APK in Downloads, download it again with Chrome, and compare the file size with the Releases page before installing.
+
+> ⚠️ **Do not uninstall before moving your saves.** Uninstalling makes Android delete the default games folder, saves included. Before you uninstall, open **Settings** in Game Center, tap **Use the GameCenter folder (easier to copy games)** and wait for the move to finish; that folder is not deleted with the app. APKs from the GitHub Actions tab are signed with a different key than the Releases ones, so neither installs over the other: the old one has to be uninstalled first.
+
+### Consoles and features
 
 | Console | Core on Android | Status |
 |---|---|---|
