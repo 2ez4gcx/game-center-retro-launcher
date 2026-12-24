@@ -183,6 +183,16 @@ public class AndroidTests
         File.WriteAllText(Path.Combine(source, "ppge_atlas.zim"), "ban moi hon");
         Assert.Equal(1, GameCenter.Core.Emulation.SystemAssets.Install(paths));
         Assert.Equal("ban moi hon", File.ReadAllText(Path.Combine(paths.BiosDir, "PPSSPP", "ppge_atlas.zim")));
+
+        // Bản mới dài đúng bằng bản cũ (BIOS PS2 của dự án luôn 4 MB) vẫn phải được chép
+        File.WriteAllText(Path.Combine(source, "ppge_atlas.zim"), "ban sua loi");
+        Assert.Equal(1, GameCenter.Core.Emulation.SystemAssets.Install(paths));
+        Assert.Equal("ban sua loi", File.ReadAllText(Path.Combine(paths.BiosDir, "PPSSPP", "ppge_atlas.zim")));
+
+        // Dấu của bản trước 0.5.2 (số file:dung lượng) không khớp: chép lại một lần
+        File.WriteAllText(Path.Combine(paths.BiosDir, "PPSSPP", ".gamecenter-assets"), "2:15");
+        Assert.Equal(1, GameCenter.Core.Emulation.SystemAssets.Install(paths));
+        Assert.Equal(0, GameCenter.Core.Emulation.SystemAssets.Install(paths));
         Assert.Equal("bios cua nguoi dung", File.ReadAllText(mine));
     }
 }
