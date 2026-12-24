@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using GameCenter.Core.Config;
 using GameCenter.Core.Util;
 
@@ -45,10 +47,20 @@ public static class SystemAssets
         return copied;
     }
 
-    /// <summary>Dấu nhận biết phiên bản tài nguyên: số file và tổng dung lượng (đổi khi bộ cài mới kèm bản khác).</summary>
+    /// <summary>
+    /// Dấu nhận biết phiên bản tài nguyên: mã băm của tên và nội dung mọi file. Không dùng dung lượng: BIOS PS2 của dự án
+    /// luôn đúng 4 MB, bản sửa lỗi sẽ không bao giờ tới được người đã có bản cũ. Chỉ tính khi mở game PSP / PS2.
+    /// </summary>
     private static string Stamp(string dir)
     {
         var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
-        return $"{files.Length}:{files.Sum(f => new FileInfo(f).Length)}";
+        Array.Sort(files, StringComparer.Ordinal);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var file in files)
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(Path.GetRelativePath(dir, file) + "\0"));
+            hash.AppendData(SHA256.HashData(File.ReadAllBytes(file)));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 }

@@ -14,10 +14,11 @@ public static class Fake
     public const string Ps2Cnf = "BOOT2 = cdrom0:\\SLUS_200.62;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n";
     public const string Ps1Cnf = "BOOT = cdrom:\\SLUS_007.08;1\r\nTCB = 4\r\nEVENT = 10\r\n";
 
-    /// <summary>Ảnh đĩa ISO 9660: PVD ở sector 16, thư mục gốc ở 18, SYSTEM.CNF ở 19.</summary>
-    public static byte[] Disc(string? systemCnf, bool raw, string systemId = "PLAYSTATION")
+    /// <summary>Ảnh đĩa ISO 9660: PVD ở sector 16, thư mục gốc ở 18, SYSTEM.CNF ở 19, chương trình (nếu có) từ 20.</summary>
+    public static byte[] Disc(string? systemCnf, bool raw, string systemId = "PLAYSTATION", byte[]? program = null, string programName = "SLUS_200.62;1")
     {
-        var sectors = new byte[20][];
+        // Có chương trình: thêm sector trống phía sau, vì ổ đĩa của core đọc trước nhiều sector một lần
+        var sectors = new byte[program == null ? 20 : 20 + program.Length / 2048 + 512][];
         for (int i = 0; i < sectors.Length; i++) sectors[i] = new byte[2048];
 
         var pvd = sectors[16];
@@ -32,8 +33,13 @@ public static class Fake
         p = DirRecord(root, p, 18, 2048, dir: true, "\u0001");
         if (systemCnf != null)
         {
-            DirRecord(root, p, 19, (uint)systemCnf.Length, dir: false, "SYSTEM.CNF;1");
+            p = DirRecord(root, p, 19, (uint)systemCnf.Length, dir: false, "SYSTEM.CNF;1");
             Encoding.ASCII.GetBytes(systemCnf).CopyTo(sectors[19], 0);
+        }
+        if (program != null)
+        {
+            DirRecord(root, p, 20, (uint)program.Length, dir: false, programName);
+            for (int i = 0; i < program.Length; i++) sectors[20 + i / 2048][i % 2048] = program[i];
         }
 
         if (!raw) return sectors.SelectMany(s => s).ToArray();
@@ -113,6 +119,50 @@ public static class Fake
         Encoding.ASCII.GetBytes("RESET").CopyTo(b, 0x2700);
         Encoding.ASCII.GetBytes("ROMDIR").CopyTo(b, 0x2710);
         return b;
+    }
+
+    /// <summary>Chữ mà <see cref="Ps2Program"/> ghi vào RAM; trong file chương trình nó không nằm liền nhau.</summary>
+    public const string Ps2ProgramMark = "GC-PS2-GAME-RUNS";
+
+    /// <summary>
+    /// Game PS2 tối thiểu (file ELF, mã máy tự viết): chạm vào mọi vùng địa chỉ mà BIOS phải khai báo cho game (RAM,
+    /// thanh ghi EE, bộ nhớ VU1, thanh ghi GS, ROM), rồi mới ghi <see cref="Ps2ProgramMark"/> vào RAM và đứng chờ. Vùng
+    /// nào thiếu thì CPU báo lỗi TLB trước khi ghi được dấu.
+    /// </summary>
+    public static byte[] Ps2Program()
+    {
+        const uint entry = 0x00100000;
+        const uint t0 = 8, t1 = 9;
+        var code = new List<uint>();
+        void Lui(uint reg, uint high) => code.Add(0x3C000000 | reg << 16 | high & 0xFFFF);
+        void Read(uint address) { Lui(t0, address >> 16); code.Add(0x8C000000 | t0 << 21 | t1 << 16 | address & 0xFFFF); }
+        Read(0x10000000); // bộ đếm 0 của EE
+        Read(0x1100C000); // bộ nhớ dữ liệu của VU1
+        Read(0x12001000); // CSR của GS
+        Read(0x1FC00000); // đầu ROM
+        var mark = Encoding.ASCII.GetBytes(Ps2ProgramMark);
+        Lui(t0, 0x0020);
+        for (int i = 0; i < mark.Length; i += 4)
+        {
+            uint word = BinaryPrimitives.ReadUInt32LittleEndian(mark.AsSpan(i));
+            Lui(t1, word >> 16);
+            code.Add(0x34000000 | t1 << 21 | t1 << 16 | word & 0xFFFF);          // ori
+            code.Add(0xAC000000 | t0 << 21 | t1 << 16 | (uint)i);                // sw
+        }
+        code.Add(0x1000FFFF); // nhảy tại chỗ
+        code.Add(0);
+
+        const int codeAt = 0x80;
+        var elf = new byte[codeAt + code.Count * 4];
+        void W32(int at, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(elf.AsSpan(at), v);
+        void W16(int at, ushort v) => BinaryPrimitives.WriteUInt16LittleEndian(elf.AsSpan(at), v);
+        new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F', 1, 1, 1 }.CopyTo(elf, 0);
+        W16(0x10, 2); W16(0x12, 8); W32(0x14, 1); W32(0x18, entry); W32(0x1C, 0x34); W32(0x24, 0x20924001);
+        W16(0x28, 0x34); W16(0x2A, 32); W16(0x2C, 1); W16(0x2E, 40);
+        W32(0x34, 1); W32(0x38, codeAt); W32(0x3C, entry); W32(0x40, entry);
+        W32(0x44, (uint)code.Count * 4); W32(0x48, (uint)code.Count * 4); W32(0x4C, 7); W32(0x50, 16);
+        for (int i = 0; i < code.Count; i++) W32(codeAt + i * 4, code[i]);
+        return elf;
     }
 
     public static byte[] GbRom(byte cgbFlag)

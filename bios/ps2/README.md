@@ -10,6 +10,16 @@ Không có dòng mã hay dữ liệu nào lấy từ BIOS của Sony. Giấy ph�
 bằng BIOS này qua hết các phim mở đầu, logo, menu chính, màn chọn chế độ, cắt cảnh cốt truyện và trận đấu 3D ở chế độ trình
 diễn; tay cầm bấm được; chạy trọn 12000 khung hình không sập.
 
+**Sửa 24/12/2026: màn hình đen với core từ 11/12/2026.** Từ commit `ab44b17e` ("EE: leave kuseg to the TLB"), core không tự
+ánh xạ vùng 0x00000000–0x1FFFFFFF nữa mà chỉ dùng bảng TLB như máy thật. Kernel này khi đó chưa khai báo RAM, thanh ghi và
+ROM trong TLB nên trình nạp ở 0x82000 gây TLB miss ngay lệnh đầu tiên, mọi game đứng ở màn hình đen. Đã thêm bốn mục TLB.
+Kiểm chứng với core bản 24/12/2026 (`879a66f9`): 28 phép tự thử đạt, Naruto chạy 12000 khung hình tới hết trận đấu trình
+diễn đầu tiên và sang trận thứ hai. Kiểm thử `E2E_Ps2_ProjectBiosStartsAGame` chạy một game tự tạo với đúng core trong bộ
+cài, nên core đổi như vậy lần nữa thì không đóng gói được bản phát hành.
+
+**Chưa chạy được:** GetBackers - Dakkan'ya (Nhật). Ảnh IOPRP trên đĩa không kèm module `SYSMEM` mà BIOS này cũng không có
+(nhật ký: `IOP: thieu module SYSMEM`), nên game đứng ở màn hình đen. Game dùng loại IOPRP đó nhiều khả năng cần BIOS sao lưu từ máy PS2 (chưa thử).
+
 **Trên Android (cùng ngày):**
 - Máy ảo x86_64 (core dựng từ cùng mã nguồn đã vá), chạy trong app với thiết lập mặc định: game đạt 95–100%
   tốc độ (đo theo tiếng) tới cả trận đấu 3D tự chơi; nút cảm ứng điều khiển được menu và trận đấu; game định dạng thẻ nhớ và
@@ -106,7 +116,7 @@ semaphore, ngủ / đánh thức, ngắt quét dọc gọi hàm của chương t
 | Mã khởi động phía EE | xong |
 | Kernel EE: ngoại lệ, lưu ngữ cảnh, luồng, semaphore, ngắt INTC / DMAC | chạy được, tự thử đạt |
 | Kernel EE: SetSyscall (game cài syscall riêng), thiết lập máy | chạy được |
-| Kernel EE: SIF (SifSetDma, SifSetDChain, SifSet/GetReg), bảng TLB (scratchpad, vùng soi gương RAM) | chạy được với game |
+| Kernel EE: SIF (SifSetDma, SifSetDChain, SifSet/GetReg), bảng TLB (scratchpad, RAM, vùng soi gương RAM, thanh ghi, ROM) | chạy được với game |
 | Kernel EE: hẹn giờ (SetAlarm / ReleaseAlarm, dùng bộ đếm 3 theo dòng quét ngang) | viết xong, tự thử đạt (7 phép kiểm) |
 | Kernel EE: LoadExecPS2 (chạy lại trình nạp với file ELF khác), ResetEE | viết xong; LoadExecPS2 thử bằng bản dựng `-DGC_TEST_LOADEXEC` (trình nạp tự gọi nó để nạp lại game), ResetEE chưa có game nào thử |
 | Kernel EE: bộ hẹn giờ theo chu kỳ CPU (SetCPUTimer), DECI2, chế độ PS1 | chỉ trả về 0 |

@@ -231,6 +231,48 @@ public class RetroArchE2ETests
         Assert.Contains("d3d11", log, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// PS2 với BIOS của dự án trong bộ cài và đúng bản core trong bộ cài: BIOS phải khởi động, đọc đĩa và chạy được game.
+    /// Core luôn là bản mới nhất lúc đóng gói, nên một thay đổi của core có thể làm hỏng PS2 mà mã của dự án không đổi:
+    /// 0.5.1 bị đúng như vậy (core từ 11/12/2026 không tự ánh xạ RAM, mọi game đứng ở màn hình đen).
+    /// Game là file tự tạo (<see cref="Fake.Ps2Program"/>), dấu của nó được tìm trong RAM ghi ở save state lúc thoát.
+    /// </summary>
+    [Fact]
+    public void E2E_Ps2_ProjectBiosStartsAGame()
+    {
+        if (AppDir() is not { } appDir) { _out.WriteLine("Bỏ qua: chưa đặt GAMECENTER_E2E_APPDIR"); return; }
+        using var env = new TestEnv();
+        var paths = new AppPaths(appDir, env.Root);
+        paths.EnsureDataFolders();
+        if (!File.Exists(paths.CorePath("pcsx2_libretro.dll"))) { _out.WriteLine("Bỏ qua: thư mục cài không có core PS2"); return; }
+        env.File("PS2/E2E PS2.iso", Fake.Disc(Fake.Ps2Cnf, raw: false, program: Fake.Ps2Program()));
+        var db = new GameDatabase(paths.DatabaseFile);
+        db.Initialize(env.Catalog);
+        db.ApplyScan(env.Scan());
+        var game = db.GetGames().Single();
+        Assert.Equal("PS2", game.Platform);
+
+        // Như Game Center trước khi mở game PS2
+        SystemAssets.Install(paths);
+        Assert.Equal(Ps2Bios.ProjectFile, Ps2Bios.Choose(paths.BiosDir));
+        // Dựng hình bằng CPU: máy CI không có card đồ họa
+        RetroArchConfig.Write(paths, Settings);
+        File.AppendAllText(paths.CoreOptionsCfg, "pcsx2_renderer = \"Software (SW)\"\n");
+        var plan = new EmulatorLauncher(paths, env.Catalog, Settings).Plan(game);
+        Assert.Equal(LaunchProblem.None, plan.Problem);
+        Launch(paths, plan.StartInfo!, "savestate_auto_save = \"true\"\nsavestate_file_compression = \"false\"\n");
+
+        var state = Directory.GetFiles(paths.StatesDir, "*.auto", SearchOption.AllDirectories).Single();
+        var ram = File.ReadAllBytes(state);
+        _out.WriteLine($"{Path.GetFileName(state)}: {ram.Length} byte");
+        if (ram.AsSpan().IndexOf(Encoding.ASCII.GetBytes(Fake.Ps2ProgramMark)) >= 0) return;
+        // Nhật ký của BIOS nằm trong RAM, ngay sau dòng đầu tiên nó in
+        int log = ram.AsSpan().IndexOf("kernel EE khoi dong\nIOP"u8);
+        Assert.Fail(log < 0
+            ? "Không thấy nhật ký của BIOS trong save state: BIOS chưa chạy, hoặc core đổi định dạng save state"
+            : "Game PS2 không chạy được. Nhật ký của BIOS:\n" + Encoding.ASCII.GetString(ram, log, Math.Min(4000, ram.Length - log)).Split('\0')[0]);
+    }
+
     /// <summary>ROM Game Boy giả có pin lưu (MBC1 + RAM 8 KB + pin) để core tạo SRAM (.srm).</summary>
     private static byte[] GbRomWithBattery()
     {

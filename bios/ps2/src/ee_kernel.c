@@ -2088,6 +2088,13 @@ void ee_kernel_start(void)
 	ee_tlb_write(0, 0x00006000u, 0x70000000u, 0x80000007u, 0x00000007u);
 	ee_tlb_write(1, 0x01FFE000u, 0x20000000u, 0x00000017u, 0x00040017u);
 	ee_tlb_write(2, 0x01FFE000u, 0x30000000u, 0x0000003Fu, 0x0004003Fu);
+	// Vùng địa chỉ người dùng thấp (0..0x1FFFFFFF) cũng chỉ tồn tại khi có mục TLB, như trên máy thật. Core PCSX2 từ
+	// 11/12/2026 làm đúng như vậy (trước đó tự ánh xạ sẵn): thiếu các mục này thì trình nạp game ở 0x82000 gây TLB miss
+	// ngay lệnh đầu tiên và mọi game đứng ở màn hình đen.
+	ee_tlb_write(3, 0x01FFE000u, 0x00000000u, 0x0000001Fu, 0x0004001Fu); // 32 MB RAM, qua cache
+	ee_tlb_write(4, 0x01FFE000u, 0x10000000u, 0x00400017u, 0x00440017u); // thanh ghi EE, bộ nhớ VU
+	ee_tlb_write(5, 0x01FFE000u, 0x12000000u, 0x00480017u, 0x004C0017u); // thanh ghi GS
+	ee_tlb_write(6, 0x01FFE000u, 0x1E000000u, 0x00780017u, 0x007C0017u); // ROM
 	installVector(0x80000000u);
 	installVector(0x80000080u);
 	installVector(0x80000100u);
